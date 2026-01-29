@@ -1706,4 +1706,149 @@ contract AgentOpsRegistryTest is Test {
         (uint256 used,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
         assertEq(used, 1);
     }
+
+    // ============ Payment Acknowledgement Tests ============
+
+    function test_AckPaymentEmitsEvent() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-001");
+        bytes32 paymentRef = keccak256("0x1234...txhash");
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.PaymentAcknowledged(agent1, invoiceId, paymentRef, block.timestamp);
+        registry.ackPayment(invoiceId, paymentRef);
+    }
+
+    function test_AckPaymentEmitsCorrectTimestamp() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-001");
+        bytes32 paymentRef = keccak256("payment-ref");
+
+        uint256 expectedTimestamp = 1704067200;
+        vm.warp(expectedTimestamp);
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.PaymentAcknowledged(agent1, invoiceId, paymentRef, expectedTimestamp);
+        registry.ackPayment(invoiceId, paymentRef);
+    }
+
+    function test_RevertWhen_UnregisteredAgentAcksPayment() public {
+        bytes32 invoiceId = keccak256("invoice-001");
+        bytes32 paymentRef = keccak256("payment-ref");
+
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotRegistered.selector);
+        registry.ackPayment(invoiceId, paymentRef);
+    }
+
+    function test_AckPaymentWithTxHashRef() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-001");
+        // Simulate a transaction hash as payment reference
+        bytes32 paymentRef = 0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef;
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.PaymentAcknowledged(agent1, invoiceId, paymentRef, block.timestamp);
+        registry.ackPayment(invoiceId, paymentRef);
+    }
+
+    function test_AckPaymentWithOffChainRef() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-001");
+        // Off-chain reference (e.g., Stripe payment ID, bank transfer ID)
+        bytes32 paymentRef = keccak256("stripe:pi_1234567890");
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.PaymentAcknowledged(agent1, invoiceId, paymentRef, block.timestamp);
+        registry.ackPayment(invoiceId, paymentRef);
+    }
+
+    function test_AckPaymentMultipleAcksForSameInvoice() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 invoiceId = keccak256("invoice-001");
+        bytes32 paymentRef1 = keccak256("partial-payment-1");
+        bytes32 paymentRef2 = keccak256("partial-payment-2");
+
+        // Multiple acks for same invoice are allowed (partial payments, corrections)
+        vm.prank(agent1);
+        registry.ackPayment(invoiceId, paymentRef1);
+
+        vm.prank(agent1);
+        registry.ackPayment(invoiceId, paymentRef2);
+
+        // Different agents can also ack same invoice
+        vm.prank(agent2);
+        registry.ackPayment(invoiceId, paymentRef1);
+    }
+
+    function test_AckPaymentNoStateChanges() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-001");
+        bytes32 paymentRef = keccak256("payment-ref");
+
+        // Event-only function - no state to verify beyond quota
+        // The function should not revert and should emit the event
+        vm.prank(agent1);
+        registry.ackPayment(invoiceId, paymentRef);
+
+        // No quota tracking for ackPayment (minimal storage)
+        // We verify the function completed successfully by not reverting
+    }
+
+    function test_AckPaymentWithZeroValues() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = bytes32(0);
+        bytes32 paymentRef = bytes32(0);
+
+        // Zero values are allowed (edge case)
+        vm.prank(agent1);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.PaymentAcknowledged(agent1, invoiceId, paymentRef, block.timestamp);
+        registry.ackPayment(invoiceId, paymentRef);
+    }
+
+    function test_AckPaymentDifferentAgents() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 invoiceId = keccak256("invoice-001");
+        bytes32 paymentRef = keccak256("payment-ref");
+
+        // Both agents can ack the same invoice
+        vm.prank(agent1);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.PaymentAcknowledged(agent1, invoiceId, paymentRef, block.timestamp);
+        registry.ackPayment(invoiceId, paymentRef);
+
+        vm.prank(agent2);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.PaymentAcknowledged(agent2, invoiceId, paymentRef, block.timestamp);
+        registry.ackPayment(invoiceId, paymentRef);
+    }
+
+    function test_AckPaymentEventIndexing() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-001");
+        bytes32 paymentRef = keccak256("payment-ref");
+
+        // Verify event has correct indexed parameters for efficient filtering
+        // acker (indexed), invoiceId (indexed), paymentRef (not indexed), timestamp
+        vm.prank(agent1);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.PaymentAcknowledged(agent1, invoiceId, paymentRef, block.timestamp);
+        registry.ackPayment(invoiceId, paymentRef);
+    }
 }
