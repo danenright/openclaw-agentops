@@ -4,7 +4,6 @@ import {
   http,
   keccak256,
   toHex,
-  encodePacked,
   type PublicClient,
   type WalletClient,
   type Address,
@@ -352,6 +351,34 @@ export class AgentOpsClient {
   }
 
   /**
+   * Generate a UUID v4 string
+   */
+  private generateUUID(): string {
+    // Use crypto.randomUUID if available (Node 18+, modern browsers)
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    // Fallback: generate UUID v4 format using random bytes
+    const bytes = new Uint8Array(16);
+    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+      crypto.getRandomValues(bytes);
+    } else {
+      // Last resort: Math.random (less secure but functional)
+      for (let i = 0; i < 16; i++) {
+        bytes[i] = Math.floor(Math.random() * 256);
+      }
+    }
+    // Set version (4) and variant (RFC4122)
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+
+    const hex = Array.from(bytes)
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+
+  /**
    * Create an invoice
    */
   async invoice(params: InvoiceParams): Promise<TxResult & { invoiceId: Hash }> {
@@ -359,13 +386,9 @@ export class AgentOpsClient {
       throw new Error("Wallet client not configured. Call setWalletClient first.");
     }
 
-    // Generate invoice ID from memo and timestamp for uniqueness
-    const invoiceId = keccak256(
-      encodePacked(
-        ["address", "string", "uint256"],
-        [params.payer, params.memo, BigInt(Date.now())]
-      )
-    );
+    // Generate invoice ID from UUID for uniqueness
+    const uuid = this.generateUUID();
+    const invoiceId = keccak256(toHex(uuid));
     const memoHash = keccak256(toHex(params.memo));
 
     const txHash = await this.walletClient.writeContract({
