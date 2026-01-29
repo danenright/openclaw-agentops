@@ -4,7 +4,7 @@ pragma solidity ^0.8.28;
 import {Script, console} from "forge-std/Script.sol";
 import {AgentOpsRegistry} from "../src/AgentOpsRegistry.sol";
 
-contract DeployAgentOpsRegistry is Script {
+contract Deploy is Script {
     function setUp() public {}
 
     function run() public {
