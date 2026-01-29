@@ -968,4 +968,410 @@ contract AgentOpsRegistryTest is Test {
         bool approvedAfter = registry.hasApproved(workflowId, proposalId, agent1);
         assertTrue(approvedAfter);
     }
+
+    // ============ Workflow Policy Tests ============
+
+    function test_ProposeTracksWorkflowCreator() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // agent1 proposes first - becomes creator
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        assertEq(registry.workflowCreators(workflowId), agent1);
+
+        // agent2 proposes to same workflow - creator remains agent1
+        vm.prank(agent2);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test2");
+
+        assertEq(registry.workflowCreators(workflowId), agent1);
+    }
+
+    function test_SetWorkflowPolicyWithEmptyAllowlist() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow first
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Set policy with empty allowlist
+        address[] memory emptyAllowlist = new address[](0);
+
+        vm.prank(agent1);
+        vm.expectEmit(true, false, false, true);
+        emit AgentOpsRegistry.WorkflowPolicySet(workflowId, 2, bytes32(0));
+        registry.setWorkflowPolicy(workflowId, 2, emptyAllowlist);
+
+        // Verify policy
+        (uint8 threshold, bytes32 approversHash, address creator) = registry.workflowPolicies(workflowId);
+        assertEq(threshold, 2);
+        assertEq(approversHash, bytes32(0));
+        assertEq(creator, agent1);
+    }
+
+    function test_SetWorkflowPolicyWithAllowlist() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow first
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Set policy with allowlist
+        address[] memory allowlist = new address[](2);
+        allowlist[0] = agent1;
+        allowlist[1] = agent2;
+
+        bytes32 expectedHash = keccak256(abi.encodePacked(allowlist));
+
+        vm.prank(agent1);
+        vm.expectEmit(true, false, false, true);
+        emit AgentOpsRegistry.WorkflowPolicySet(workflowId, 3, expectedHash);
+        registry.setWorkflowPolicy(workflowId, 3, allowlist);
+
+        // Verify policy
+        (uint8 threshold, bytes32 approversHash, address creator) = registry.workflowPolicies(workflowId);
+        assertEq(threshold, 3);
+        assertEq(approversHash, expectedHash);
+        assertEq(creator, agent1);
+    }
+
+    function test_SetWorkflowPolicyDefaultsThresholdToOne() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow first
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Set policy with threshold 0
+        address[] memory emptyAllowlist = new address[](0);
+
+        vm.prank(agent1);
+        registry.setWorkflowPolicy(workflowId, 0, emptyAllowlist);
+
+        // Verify threshold defaults to 1
+        (uint8 threshold,,) = registry.workflowPolicies(workflowId);
+        assertEq(threshold, 1);
+    }
+
+    function test_RevertWhen_NonCreatorSetsPolicy() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // agent1 creates workflow
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // agent2 tries to set policy
+        address[] memory emptyAllowlist = new address[](0);
+
+        vm.prank(agent2);
+        vm.expectRevert(AgentOpsRegistry.NotWorkflowCreator.selector);
+        registry.setWorkflowPolicy(workflowId, 2, emptyAllowlist);
+    }
+
+    function test_RevertWhen_UnregisteredAgentSetsPolicy() public {
+        bytes32 workflowId = keccak256("workflow-1");
+        address[] memory emptyAllowlist = new address[](0);
+
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotRegistered.selector);
+        registry.setWorkflowPolicy(workflowId, 2, emptyAllowlist);
+    }
+
+    function test_RevertWhen_SettingPolicyForNonExistentWorkflow() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("non-existent-workflow");
+        address[] memory emptyAllowlist = new address[](0);
+
+        // No workflow created, workflowCreators[workflowId] is address(0)
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotWorkflowCreator.selector);
+        registry.setWorkflowPolicy(workflowId, 2, emptyAllowlist);
+    }
+
+    function test_ApproveWithNoPolicy() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Any registered agent can approve (no policy set)
+        vm.prank(agent2);
+        registry.approve(workflowId, 0);
+
+        assertTrue(registry.hasApproved(workflowId, 0, agent2));
+    }
+
+    function test_ApproveWithEmptyAllowlistPolicy() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Set policy with empty allowlist (any registered agent can approve)
+        address[] memory emptyAllowlist = new address[](0);
+        vm.prank(agent1);
+        registry.setWorkflowPolicy(workflowId, 1, emptyAllowlist);
+
+        // agent2 can still approve
+        vm.prank(agent2);
+        registry.approve(workflowId, 0);
+
+        assertTrue(registry.hasApproved(workflowId, 0, agent2));
+    }
+
+    function test_RevertWhen_ApproveWithAllowlistPolicyAndNoProof() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+        address agent3 = makeAddr("agent3");
+        _registerAgent(agent3);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Set policy with allowlist
+        address[] memory allowlist = new address[](2);
+        allowlist[0] = agent1;
+        allowlist[1] = agent2;
+
+        vm.prank(agent1);
+        registry.setWorkflowPolicy(workflowId, 1, allowlist);
+
+        // agent3 tries to approve without proof (should fail)
+        vm.prank(agent3);
+        vm.expectRevert(AgentOpsRegistry.NotOnAllowlist.selector);
+        registry.approve(workflowId, 0);
+    }
+
+    function test_ApproveWithProofSuccess() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Set policy with allowlist
+        address[] memory allowlist = new address[](2);
+        allowlist[0] = agent1;
+        allowlist[1] = agent2;
+
+        vm.prank(agent1);
+        registry.setWorkflowPolicy(workflowId, 1, allowlist);
+
+        // agent2 approves with proof
+        vm.prank(agent2);
+        registry.approveWithProof(workflowId, 0, allowlist);
+
+        assertTrue(registry.hasApproved(workflowId, 0, agent2));
+    }
+
+    function test_RevertWhen_ApproveWithProofNotOnList() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+        address agent3 = makeAddr("agent3");
+        _registerAgent(agent3);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Set policy with allowlist (agent1 and agent2 only)
+        address[] memory allowlist = new address[](2);
+        allowlist[0] = agent1;
+        allowlist[1] = agent2;
+
+        vm.prank(agent1);
+        registry.setWorkflowPolicy(workflowId, 1, allowlist);
+
+        // agent3 tries to approve with proof but is not on the list
+        vm.prank(agent3);
+        vm.expectRevert(AgentOpsRegistry.NotOnAllowlist.selector);
+        registry.approveWithProof(workflowId, 0, allowlist);
+    }
+
+    function test_RevertWhen_ApproveWithProofWrongHash() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+        address agent3 = makeAddr("agent3");
+        _registerAgent(agent3);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Set policy with allowlist (agent1 and agent2 only)
+        address[] memory allowlist = new address[](2);
+        allowlist[0] = agent1;
+        allowlist[1] = agent2;
+
+        vm.prank(agent1);
+        registry.setWorkflowPolicy(workflowId, 1, allowlist);
+
+        // agent3 tries to approve with wrong proof (different allowlist)
+        address[] memory wrongAllowlist = new address[](2);
+        wrongAllowlist[0] = agent1;
+        wrongAllowlist[1] = agent3; // Wrong list!
+
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotOnAllowlist.selector);
+        registry.approveWithProof(workflowId, 0, wrongAllowlist);
+    }
+
+    function test_ApproveWithProofNoPolicy() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow (no policy set)
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Can approve with empty proof when no policy set
+        address[] memory emptyAllowlist = new address[](0);
+        vm.prank(agent2);
+        registry.approveWithProof(workflowId, 0, emptyAllowlist);
+
+        assertTrue(registry.hasApproved(workflowId, 0, agent2));
+    }
+
+    function test_RevertWhen_DuplicateApproveWithProof() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Set policy with allowlist
+        address[] memory allowlist = new address[](2);
+        allowlist[0] = agent1;
+        allowlist[1] = agent2;
+
+        vm.prank(agent1);
+        registry.setWorkflowPolicy(workflowId, 1, allowlist);
+
+        // First approval succeeds
+        vm.prank(agent2);
+        registry.approveWithProof(workflowId, 0, allowlist);
+
+        // Second approval fails
+        vm.prank(agent2);
+        vm.expectRevert(AgentOpsRegistry.AlreadyApproved.selector);
+        registry.approveWithProof(workflowId, 0, allowlist);
+    }
+
+    function test_ApproveWithProofIncrementsQuota() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Set policy with allowlist
+        address[] memory allowlist = new address[](2);
+        allowlist[0] = agent1;
+        allowlist[1] = agent2;
+
+        vm.prank(agent1);
+        registry.setWorkflowPolicy(workflowId, 1, allowlist);
+
+        // Approve with proof
+        vm.prank(agent2);
+        registry.approveWithProof(workflowId, 0, allowlist);
+
+        (uint256 used, uint256 limit) = registry.getQuotaUsage(registry.ACTION_APPROVE(), agent2);
+        assertEq(used, 1);
+        assertEq(limit, 100);
+    }
+
+    function test_SetWorkflowPolicyCanBeUpdated() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Set initial policy
+        address[] memory allowlist1 = new address[](1);
+        allowlist1[0] = agent1;
+
+        vm.prank(agent1);
+        registry.setWorkflowPolicy(workflowId, 1, allowlist1);
+
+        // Update policy
+        address[] memory allowlist2 = new address[](2);
+        allowlist2[0] = agent1;
+        allowlist2[1] = agent2;
+
+        vm.prank(agent1);
+        registry.setWorkflowPolicy(workflowId, 2, allowlist2);
+
+        // Verify updated policy
+        (uint8 threshold, bytes32 approversHash,) = registry.workflowPolicies(workflowId);
+        assertEq(threshold, 2);
+        assertEq(approversHash, keccak256(abi.encodePacked(allowlist2)));
+    }
+
+    function test_WorkflowPoliciesMapping() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Set policy
+        address[] memory allowlist = new address[](1);
+        allowlist[0] = agent1;
+
+        vm.prank(agent1);
+        registry.setWorkflowPolicy(workflowId, 5, allowlist);
+
+        // Direct mapping access
+        (uint8 threshold, bytes32 approversHash, address creator) = registry.workflowPolicies(workflowId);
+        assertEq(threshold, 5);
+        assertEq(approversHash, keccak256(abi.encodePacked(allowlist)));
+        assertEq(creator, agent1);
+    }
 }

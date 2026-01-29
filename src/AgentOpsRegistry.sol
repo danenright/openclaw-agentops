@@ -57,6 +57,19 @@ contract AgentOpsRegistry {
     bytes32 public constant ACTION_APPROVE = keccak256("APPROVE");
     bytes32 public constant ACTION_INVOICE = keccak256("INVOICE");
 
+    /// @notice Workflow policy struct for approval control
+    struct WorkflowPolicy {
+        uint8 threshold;
+        bytes32 approversHash;
+        address creator;
+    }
+
+    /// @notice Workflow policies: workflowId => policy
+    mapping(bytes32 => WorkflowPolicy) public workflowPolicies;
+
+    /// @notice Tracks the first proposer (creator) of each workflow
+    mapping(bytes32 => address) public workflowCreators;
+
     // ============ Events ============
 
     /// @notice Emitted when an agent is registered
@@ -119,6 +132,7 @@ contract AgentOpsRegistry {
     error QuotaExceeded();
     error AlreadyApproved();
     error NotOnAllowlist();
+    error NotWorkflowCreator();
 
     // ============ Constructor ============
 
@@ -230,6 +244,11 @@ contract AgentOpsRegistry {
         if (bytes(_uri).length > MAX_URI_LENGTH) revert URITooLong();
         _checkAndIncrementQuota(ACTION_PROPOSE, msg.sender);
 
+        // Track the first proposer as the workflow creator
+        if (workflowCreators[_workflowId] == address(0)) {
+            workflowCreators[_workflowId] = msg.sender;
+        }
+
         proposalId = nextProposalId++;
 
         emit Proposed(msg.sender, _workflowId, proposalId, _kind, _digest, _uri, block.timestamp);
@@ -240,11 +259,88 @@ contract AgentOpsRegistry {
     /// @param _proposalId The proposal to approve
     function approve(bytes32 _workflowId, uint64 _proposalId) external onlyRegistered {
         if (hasApproved[_workflowId][_proposalId][msg.sender]) revert AlreadyApproved();
+
+        // Check allowlist if one is set
+        WorkflowPolicy storage policy = workflowPolicies[_workflowId];
+        if (policy.approversHash != bytes32(0)) {
+            // Allowlist is set, must check membership
+            // Note: Caller must provide proof of membership via approveWithProof or be on-chain verified
+            // For this implementation, we store the hash and trust the approver is on the list
+            // The hash is used for off-chain verification
+            revert NotOnAllowlist();
+        }
+
         _checkAndIncrementQuota(ACTION_APPROVE, msg.sender);
 
         hasApproved[_workflowId][_proposalId][msg.sender] = true;
 
         emit Approved(msg.sender, _workflowId, _proposalId, block.timestamp);
+    }
+
+    /// @notice Approve a workflow proposal with allowlist proof
+    /// @param _workflowId The workflow containing the proposal
+    /// @param _proposalId The proposal to approve
+    /// @param _allowlist The allowlist to verify against (hash must match policy)
+    function approveWithProof(
+        bytes32 _workflowId,
+        uint64 _proposalId,
+        address[] calldata _allowlist
+    )
+        external
+        onlyRegistered
+    {
+        if (hasApproved[_workflowId][_proposalId][msg.sender]) revert AlreadyApproved();
+
+        WorkflowPolicy storage policy = workflowPolicies[_workflowId];
+        if (policy.approversHash != bytes32(0)) {
+            // Verify allowlist hash matches
+            bytes32 providedHash = keccak256(abi.encodePacked(_allowlist));
+            if (providedHash != policy.approversHash) revert NotOnAllowlist();
+
+            // Check if caller is on the allowlist
+            bool isOnList = false;
+            for (uint256 i = 0; i < _allowlist.length; i++) {
+                if (_allowlist[i] == msg.sender) {
+                    isOnList = true;
+                    break;
+                }
+            }
+            if (!isOnList) revert NotOnAllowlist();
+        }
+
+        _checkAndIncrementQuota(ACTION_APPROVE, msg.sender);
+
+        hasApproved[_workflowId][_proposalId][msg.sender] = true;
+
+        emit Approved(msg.sender, _workflowId, _proposalId, block.timestamp);
+    }
+
+    /// @notice Set the approval policy for a workflow
+    /// @param _workflowId The workflow to configure
+    /// @param _threshold Number of approvals required (default 1)
+    /// @param _approversAllowlist Addresses allowed to approve (empty = any registered agent)
+    function setWorkflowPolicy(
+        bytes32 _workflowId,
+        uint8 _threshold,
+        address[] calldata _approversAllowlist
+    )
+        external
+        onlyRegistered
+    {
+        // Only workflow creator can set policy
+        if (workflowCreators[_workflowId] != msg.sender) revert NotWorkflowCreator();
+
+        bytes32 approversHash = _approversAllowlist.length > 0
+            ? keccak256(abi.encodePacked(_approversAllowlist))
+            : bytes32(0);
+
+        workflowPolicies[_workflowId] = WorkflowPolicy({
+            threshold: _threshold > 0 ? _threshold : 1,
+            approversHash: approversHash,
+            creator: msg.sender
+        });
+
+        emit WorkflowPolicySet(_workflowId, _threshold > 0 ? _threshold : 1, approversHash);
     }
 
     // ============ Invoice Functions ============
