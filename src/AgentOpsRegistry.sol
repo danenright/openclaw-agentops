@@ -76,7 +76,7 @@ contract AgentOpsRegistry {
     event AgentRegistered(address indexed agent, bytes32 indexed agentIdHash, string metadataURI);
 
     /// @notice Emitted when an agent is revoked
-    event AgentRevoked(address indexed agent);
+    event AgentRevoked(address indexed agent, uint256 timestamp);
 
     /// @notice Emitted when an attestation is created
     event Attested(
@@ -206,7 +206,7 @@ contract AgentOpsRegistry {
     /// @param _agent The agent address to revoke
     function revokeAgent(address _agent) external onlyAuthorizer {
         isRegistered[_agent] = false;
-        emit AgentRevoked(_agent);
+        emit AgentRevoked(_agent, block.timestamp);
     }
 
     // ============ Attestation Functions ============

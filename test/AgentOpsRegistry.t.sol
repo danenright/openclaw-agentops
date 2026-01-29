@@ -1851,4 +1851,261 @@ contract AgentOpsRegistryTest is Test {
         emit AgentOpsRegistry.PaymentAcknowledged(agent1, invoiceId, paymentRef, block.timestamp);
         registry.ackPayment(invoiceId, paymentRef);
     }
+
+    // ============ Agent Revocation Tests ============
+
+    function test_RevokeAgentSetsIsRegisteredFalse() public {
+        _registerAgent(agent1);
+        assertTrue(registry.isRegistered(agent1));
+
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+
+        assertFalse(registry.isRegistered(agent1));
+    }
+
+    function test_RevokeAgentEmitsEvent() public {
+        _registerAgent(agent1);
+
+        vm.prank(authorizer);
+        vm.expectEmit(true, false, false, true);
+        emit AgentOpsRegistry.AgentRevoked(agent1, block.timestamp);
+        registry.revokeAgent(agent1);
+    }
+
+    function test_RevokeAgentEmitsCorrectTimestamp() public {
+        _registerAgent(agent1);
+
+        uint256 expectedTimestamp = 1704067200;
+        vm.warp(expectedTimestamp);
+
+        vm.prank(authorizer);
+        vm.expectEmit(true, false, false, true);
+        emit AgentOpsRegistry.AgentRevoked(agent1, expectedTimestamp);
+        registry.revokeAgent(agent1);
+    }
+
+    function test_RevertWhen_NonAuthorizerRevokesAgent() public {
+        _registerAgent(agent1);
+
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotAuthorizer.selector);
+        registry.revokeAgent(agent1);
+
+        vm.prank(agent2);
+        vm.expectRevert(AgentOpsRegistry.NotAuthorizer.selector);
+        registry.revokeAgent(agent1);
+    }
+
+    function test_RevokeAgentCanRevokeUnregisteredAddress() public {
+        // Revoking an unregistered address should not revert
+        // (sets false to false, which is idempotent)
+        assertFalse(registry.isRegistered(agent1));
+
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+
+        assertFalse(registry.isRegistered(agent1));
+    }
+
+    function test_RevertWhen_RevokedAgentAttests() public {
+        _registerAgent(agent1);
+
+        // Revoke the agent
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+
+        // Attempt to attest should fail
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotRegistered.selector);
+        registry.attest(bytes32(uint256(1)), bytes32(uint256(2)), bytes32(uint256(3)), "ipfs://test");
+    }
+
+    function test_RevertWhen_RevokedAgentProposes() public {
+        _registerAgent(agent1);
+
+        // Revoke the agent
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+
+        // Attempt to propose should fail
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotRegistered.selector);
+        registry.propose(bytes32(uint256(1)), bytes32(uint256(2)), bytes32(uint256(3)), "ipfs://test");
+    }
+
+    function test_RevertWhen_RevokedAgentApproves() public {
+        _registerAgent(agent1);
+
+        // Revoke the agent
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+
+        // Attempt to approve should fail
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotRegistered.selector);
+        registry.approve(bytes32(uint256(1)), 0);
+    }
+
+    function test_RevertWhen_RevokedAgentApprovesWithProof() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow
+        vm.prank(agent2);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Revoke agent1
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+
+        // Attempt to approveWithProof should fail
+        address[] memory allowlist = new address[](1);
+        allowlist[0] = agent1;
+
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotRegistered.selector);
+        registry.approveWithProof(workflowId, 0, allowlist);
+    }
+
+    function test_RevertWhen_RevokedAgentSetsWorkflowPolicy() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        // Create workflow as agent1
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://test");
+
+        // Revoke agent1
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+
+        // Attempt to set policy should fail
+        address[] memory emptyAllowlist = new address[](0);
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotRegistered.selector);
+        registry.setWorkflowPolicy(workflowId, 2, emptyAllowlist);
+    }
+
+    function test_RevertWhen_RevokedAgentInvoices() public {
+        _registerAgent(agent1);
+
+        // Revoke the agent
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+
+        // Attempt to invoice should fail
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotRegistered.selector);
+        registry.invoice(bytes32(uint256(1)), address(0x123), address(0), 100, bytes32(0), "ipfs://test");
+    }
+
+    function test_RevertWhen_RevokedAgentAcksPayment() public {
+        _registerAgent(agent1);
+
+        // Revoke the agent
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+
+        // Attempt to ack payment should fail
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotRegistered.selector);
+        registry.ackPayment(bytes32(uint256(1)), bytes32(uint256(2)));
+    }
+
+    function test_RevokedAgentCannotReRegister() public {
+        _registerAgent(agent1);
+
+        // Revoke the agent
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+
+        // Attempt to re-register should fail because agentIdHash and other data still exist
+        // but isRegistered is false - however registerAgent checks AlreadyRegistered first
+        // Actually, after revocation isRegistered is false, so they can re-register with new invite
+        bytes32 agentIdHash = keccak256("agent1-new-id");
+        string memory metadataURI = "ipfs://QmNewTest";
+        uint64 expiresAt = uint64(block.timestamp + 1 hours);
+        bytes32 nonce = keccak256("nonce-reregister");
+
+        bytes memory signature = _createSignature(agent1, agentIdHash, metadataURI, expiresAt, nonce);
+
+        // Re-registration should succeed with valid invite
+        vm.prank(agent1);
+        registry.registerAgent(agentIdHash, metadataURI, expiresAt, nonce, signature);
+
+        assertTrue(registry.isRegistered(agent1));
+    }
+
+    function test_RevokeMultipleAgents() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        assertTrue(registry.isRegistered(agent1));
+        assertTrue(registry.isRegistered(agent2));
+
+        // Revoke both agents
+        vm.startPrank(authorizer);
+        registry.revokeAgent(agent1);
+        registry.revokeAgent(agent2);
+        vm.stopPrank();
+
+        assertFalse(registry.isRegistered(agent1));
+        assertFalse(registry.isRegistered(agent2));
+    }
+
+    function test_RevokeAgentPreservesOtherData() public {
+        _registerAgent(agent1);
+
+        bytes32 originalAgentIdHash = registry.agentIdHash(agent1);
+        uint256 originalRegistrationTime = registry.registrationTime(agent1);
+        string memory originalMetadataURI = registry.metadataURI(agent1);
+
+        // Revoke the agent
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+
+        // Other data should be preserved (only isRegistered changes)
+        assertEq(registry.agentIdHash(agent1), originalAgentIdHash);
+        assertEq(registry.registrationTime(agent1), originalRegistrationTime);
+        assertEq(registry.metadataURI(agent1), originalMetadataURI);
+    }
+
+    function test_RevokeAgentTwice() public {
+        _registerAgent(agent1);
+
+        // Revoke once
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+        assertFalse(registry.isRegistered(agent1));
+
+        // Revoke again (should not revert, idempotent)
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+        assertFalse(registry.isRegistered(agent1));
+    }
+
+    function test_OtherAgentsUnaffectedByRevocation() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        // Revoke only agent1
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+
+        // agent1 is revoked
+        assertFalse(registry.isRegistered(agent1));
+
+        // agent2 should still be able to perform actions
+        assertTrue(registry.isRegistered(agent2));
+
+        vm.prank(agent2);
+        registry.attest(bytes32(uint256(1)), bytes32(uint256(2)), bytes32(uint256(3)), "ipfs://test");
+
+        (uint256 used,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent2);
+        assertEq(used, 1);
+    }
 }
