@@ -221,9 +221,7 @@ contract AgentOpsRegistryTest is Test {
     {
         bytes32 metadataURIHash = keccak256(bytes(_metadataURI));
         bytes32 messageHash = keccak256(
-            abi.encodePacked(
-                block.chainid, address(registry), agent, _agentIdHash, metadataURIHash, _expiresAt, _nonce
-            )
+            abi.encodePacked(block.chainid, address(registry), agent, _agentIdHash, metadataURIHash, _expiresAt, _nonce)
         );
         bytes32 ethSignedMessageHash = _toEthSignedMessageHash(messageHash);
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(authorizerKey, ethSignedMessageHash);
@@ -510,7 +508,7 @@ contract AgentOpsRegistryTest is Test {
 
     function test_DayCalculation() public {
         // Test that day calculation is consistent
-        uint256 currentTimestamp = 1704067200; // Jan 1, 2024 00:00:00 UTC
+        uint256 currentTimestamp = 1_704_067_200; // Jan 1, 2024 00:00:00 UTC
         vm.warp(currentTimestamp);
 
         _registerAgent(agent1);
@@ -595,7 +593,7 @@ contract AgentOpsRegistryTest is Test {
         bytes32 digest = keccak256("step-content");
         string memory uri = "ipfs://QmProposal";
 
-        uint256 expectedTimestamp = 1704067200;
+        uint256 expectedTimestamp = 1_704_067_200;
         vm.warp(expectedTimestamp);
 
         vm.prank(agent1);
@@ -801,7 +799,7 @@ contract AgentOpsRegistryTest is Test {
         bytes32 workflowId = keccak256("workflow-1");
         uint64 proposalId = 0;
 
-        uint256 expectedTimestamp = 1704067200;
+        uint256 expectedTimestamp = 1_704_067_200;
         vm.warp(expectedTimestamp);
 
         vm.prank(agent1);
@@ -1403,7 +1401,7 @@ contract AgentOpsRegistryTest is Test {
         bytes32 memoHash = keccak256("ETH payment");
         string memory uri = "ipfs://QmInvoice";
 
-        uint256 expectedTimestamp = 1704067200;
+        uint256 expectedTimestamp = 1_704_067_200;
         vm.warp(expectedTimestamp);
 
         vm.prank(agent1);
@@ -1678,15 +1676,13 @@ contract AgentOpsRegistryTest is Test {
         bytes32 invoiceId = keccak256("full-invoice");
         address payer = makeAddr("corporate-payer");
         address token = makeAddr("dai-token");
-        uint256 amount = 50000e18;
+        uint256 amount = 50_000e18;
         bytes32 memoHash = keccak256("Q4 2024 Agent Services - Project Alpha");
         string memory uri = "ipfs://QmFullInvoiceDetails";
 
         vm.prank(agent1);
         vm.expectEmit(true, true, true, true);
-        emit AgentOpsRegistry.Invoiced(
-            agent1, invoiceId, payer, token, amount, memoHash, uri, block.timestamp
-        );
+        emit AgentOpsRegistry.Invoiced(agent1, invoiceId, payer, token, amount, memoHash, uri, block.timestamp);
         registry.invoice(invoiceId, payer, token, amount, memoHash, uri);
     }
 
@@ -1727,7 +1723,7 @@ contract AgentOpsRegistryTest is Test {
         bytes32 invoiceId = keccak256("invoice-001");
         bytes32 paymentRef = keccak256("payment-ref");
 
-        uint256 expectedTimestamp = 1704067200;
+        uint256 expectedTimestamp = 1_704_067_200;
         vm.warp(expectedTimestamp);
 
         vm.prank(agent1);
@@ -1876,7 +1872,7 @@ contract AgentOpsRegistryTest is Test {
     function test_RevokeAgentEmitsCorrectTimestamp() public {
         _registerAgent(agent1);
 
-        uint256 expectedTimestamp = 1704067200;
+        uint256 expectedTimestamp = 1_704_067_200;
         vm.warp(expectedTimestamp);
 
         vm.prank(authorizer);
@@ -2438,5 +2434,420 @@ contract AgentOpsRegistryTest is Test {
         registry.setAuthorizer(newAuthorizer);
 
         assertEq(registry.authorizer(), newAuthorizer);
+    }
+
+    // ============ Integration Tests (US-024) ============
+    // Full workflow integration tests verifying the complete agent interaction lifecycle
+
+    /// @notice Integration test: Register two agents with valid invites
+    function test_Integration_RegisterTwoAgentsWithValidInvites() public {
+        // Setup: Create unique agent identifiers and metadata
+        bytes32 agent1IdHash = keccak256("integration-agent-1");
+        bytes32 agent2IdHash = keccak256("integration-agent-2");
+        string memory agent1URI = "ipfs://QmAgent1Metadata";
+        string memory agent2URI = "ipfs://QmAgent2Metadata";
+        uint64 expiresAt = uint64(block.timestamp + 1 hours);
+        bytes32 nonce1 = keccak256("integration-nonce-1");
+        bytes32 nonce2 = keccak256("integration-nonce-2");
+
+        // Create signatures for both agents
+        bytes memory signature1 = _createSignature(agent1, agent1IdHash, agent1URI, expiresAt, nonce1);
+        bytes memory signature2 = _createSignature(agent2, agent2IdHash, agent2URI, expiresAt, nonce2);
+
+        // Verify neither agent is registered initially
+        assertFalse(registry.isRegistered(agent1));
+        assertFalse(registry.isRegistered(agent2));
+
+        // Register agent1
+        vm.prank(agent1);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.AgentRegistered(agent1, agent1IdHash, agent1URI);
+        registry.registerAgent(agent1IdHash, agent1URI, expiresAt, nonce1, signature1);
+
+        // Verify agent1 registration
+        assertTrue(registry.isRegistered(agent1));
+        assertEq(registry.agentIdHash(agent1), agent1IdHash);
+        assertEq(registry.metadataURI(agent1), agent1URI);
+        assertEq(registry.registrationTime(agent1), block.timestamp);
+
+        // Register agent2
+        vm.prank(agent2);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.AgentRegistered(agent2, agent2IdHash, agent2URI);
+        registry.registerAgent(agent2IdHash, agent2URI, expiresAt, nonce2, signature2);
+
+        // Verify agent2 registration
+        assertTrue(registry.isRegistered(agent2));
+        assertEq(registry.agentIdHash(agent2), agent2IdHash);
+        assertEq(registry.metadataURI(agent2), agent2URI);
+        assertEq(registry.registrationTime(agent2), block.timestamp);
+
+        // Verify both agents are independently registered
+        assertTrue(registry.isRegistered(agent1));
+        assertTrue(registry.isRegistered(agent2));
+    }
+
+    /// @notice Integration test: Agent1 proposes, Agent2 approves
+    function test_Integration_Agent1ProposesAgent2Approves() public {
+        // Setup: Register both agents
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        // Define workflow parameters
+        bytes32 workflowId = keccak256("integration-workflow-001");
+        bytes32 proposalKind = keccak256("TASK_ASSIGNMENT");
+        bytes32 proposalDigest = keccak256("Analyze customer feedback data and generate insights report");
+        string memory proposalURI = "ipfs://QmProposalDetails";
+
+        // Agent1 creates a proposal
+        vm.prank(agent1);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.Proposed(agent1, workflowId, 0, proposalKind, proposalDigest, proposalURI, block.timestamp);
+        uint64 proposalId = registry.propose(workflowId, proposalKind, proposalDigest, proposalURI);
+
+        // Verify proposal was created
+        assertEq(proposalId, 0);
+        assertEq(registry.nextProposalId(), 1);
+        assertEq(registry.workflowCreators(workflowId), agent1);
+
+        // Verify propose quota was consumed
+        (uint256 proposeUsed,) = registry.getQuotaUsage(registry.ACTION_PROPOSE(), agent1);
+        assertEq(proposeUsed, 1);
+
+        // Agent2 has not approved yet
+        assertFalse(registry.hasApproved(workflowId, proposalId, agent2));
+
+        // Agent2 approves the proposal
+        vm.prank(agent2);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Approved(agent2, workflowId, proposalId, block.timestamp);
+        registry.approve(workflowId, proposalId);
+
+        // Verify approval
+        assertTrue(registry.hasApproved(workflowId, proposalId, agent2));
+
+        // Verify approve quota was consumed
+        (uint256 approveUsed,) = registry.getQuotaUsage(registry.ACTION_APPROVE(), agent2);
+        assertEq(approveUsed, 1);
+
+        // Agent1 (proposer) can also approve their own proposal
+        assertFalse(registry.hasApproved(workflowId, proposalId, agent1));
+        vm.prank(agent1);
+        registry.approve(workflowId, proposalId);
+        assertTrue(registry.hasApproved(workflowId, proposalId, agent1));
+    }
+
+    /// @notice Integration test: Agent1 attests output
+    function test_Integration_Agent1AttestsOutput() public {
+        // Setup: Register agent1
+        _registerAgent(agent1);
+
+        // First, create a proposal context (simulating the workflow)
+        bytes32 workflowId = keccak256("integration-workflow-002");
+        bytes32 proposalKind = keccak256("DATA_ANALYSIS");
+        bytes32 proposalDigest = keccak256("Process sales data Q4");
+        string memory proposalURI = "ipfs://QmProposal";
+
+        vm.prank(agent1);
+        uint64 proposalId = registry.propose(workflowId, proposalKind, proposalDigest, proposalURI);
+
+        // Now agent1 attests to the output of their work
+        bytes32 attestKind = keccak256("OUTPUT");
+        bytes32 outputDigest = keccak256(abi.encodePacked(
+            "Sales analysis complete: Q4 revenue up 15%, top performer: Product X, ",
+            "recommendation: increase marketing budget for Product X"
+        ));
+        bytes32 contextId = keccak256(abi.encodePacked(workflowId, proposalId)); // Link to workflow
+        string memory outputURI = "ipfs://QmOutputArtifact";
+
+        // Agent1 attests to the output
+        vm.prank(agent1);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Attested(agent1, attestKind, outputDigest, contextId, outputURI, block.timestamp);
+        registry.attest(attestKind, outputDigest, contextId, outputURI);
+
+        // Verify attest quota was consumed
+        (uint256 attestUsed,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent1);
+        assertEq(attestUsed, 1);
+
+        // Agent can attest multiple outputs for the same context
+        bytes32 secondOutputDigest = keccak256("Supplementary data visualization created");
+        string memory secondOutputURI = "ipfs://QmVisualization";
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Attested(agent1, attestKind, secondOutputDigest, contextId, secondOutputURI, block.timestamp);
+        registry.attest(attestKind, secondOutputDigest, contextId, secondOutputURI);
+
+        // Verify second attestation
+        (attestUsed,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent1);
+        assertEq(attestUsed, 2);
+    }
+
+    /// @notice Integration test: Agent1 invoices Agent2
+    function test_Integration_Agent1InvoicesAgent2() public {
+        // Setup: Register both agents
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        // Invoice parameters
+        bytes32 invoiceId = keccak256("INV-2024-001");
+        address token = makeAddr("USDC"); // ERC20 token address
+        uint256 amount = 500e6; // 500 USDC (6 decimals)
+        bytes32 memoHash = keccak256("Payment for data analysis services - Workflow 002");
+        string memory invoiceURI = "ipfs://QmInvoiceDetails";
+
+        // Agent1 creates an invoice addressed to Agent2
+        vm.prank(agent1);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Invoiced(agent1, invoiceId, agent2, token, amount, memoHash, invoiceURI, block.timestamp);
+        registry.invoice(invoiceId, agent2, token, amount, memoHash, invoiceURI);
+
+        // Verify invoice quota was consumed
+        (uint256 invoiceUsed,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        assertEq(invoiceUsed, 1);
+
+        // Agent1 can create another invoice for different work
+        bytes32 invoiceId2 = keccak256("INV-2024-002");
+        uint256 amount2 = 250e6; // 250 USDC
+        bytes32 memoHash2 = keccak256("Additional visualization services");
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Invoiced(agent1, invoiceId2, agent2, token, amount2, memoHash2, invoiceURI, block.timestamp);
+        registry.invoice(invoiceId2, agent2, token, amount2, memoHash2, invoiceURI);
+
+        // Verify second invoice
+        (invoiceUsed,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        assertEq(invoiceUsed, 2);
+    }
+
+    /// @notice Integration test: Agent2 acknowledges payment
+    function test_Integration_Agent2AcknowledgesPayment() public {
+        // Setup: Register both agents
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        // First create an invoice (simulating the workflow)
+        bytes32 invoiceId = keccak256("INV-2024-001");
+        address token = makeAddr("USDC");
+        uint256 amount = 500e6;
+        bytes32 memoHash = keccak256("Payment for services");
+        string memory invoiceURI = "ipfs://QmInvoice";
+
+        vm.prank(agent1);
+        registry.invoice(invoiceId, agent2, token, amount, memoHash, invoiceURI);
+
+        // Agent2 (the payer) acknowledges the payment
+        // Payment reference could be an on-chain tx hash
+        bytes32 paymentRef = 0xabcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890;
+
+        vm.prank(agent2);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.PaymentAcknowledged(agent2, invoiceId, paymentRef, block.timestamp);
+        registry.ackPayment(invoiceId, paymentRef);
+
+        // Agent1 (the issuer) can also acknowledge receipt of payment
+        bytes32 confirmedPaymentRef = keccak256("payment-confirmed-by-issuer");
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.PaymentAcknowledged(agent1, invoiceId, confirmedPaymentRef, block.timestamp);
+        registry.ackPayment(invoiceId, confirmedPaymentRef);
+    }
+
+    /// @notice Full end-to-end integration test: Complete workflow from registration to payment
+    function test_Integration_FullWorkflowEndToEnd() public {
+        // ========== PHASE 1: Agent Registration ==========
+        // Register two agents with valid invites
+
+        bytes32 agent1IdHash = keccak256("worker-agent-alpha");
+        bytes32 agent2IdHash = keccak256("client-agent-beta");
+        string memory agent1URI = "ipfs://QmWorkerAgentProfile";
+        string memory agent2URI = "ipfs://QmClientAgentProfile";
+        uint64 expiresAt = uint64(block.timestamp + 1 hours);
+        bytes32 nonce1 = keccak256("e2e-nonce-1");
+        bytes32 nonce2 = keccak256("e2e-nonce-2");
+
+        bytes memory sig1 = _createSignature(agent1, agent1IdHash, agent1URI, expiresAt, nonce1);
+        bytes memory sig2 = _createSignature(agent2, agent2IdHash, agent2URI, expiresAt, nonce2);
+
+        // Register both agents
+        vm.prank(agent1);
+        registry.registerAgent(agent1IdHash, agent1URI, expiresAt, nonce1, sig1);
+
+        vm.prank(agent2);
+        registry.registerAgent(agent2IdHash, agent2URI, expiresAt, nonce2, sig2);
+
+        assertTrue(registry.isRegistered(agent1), "Agent1 should be registered");
+        assertTrue(registry.isRegistered(agent2), "Agent2 should be registered");
+
+        // ========== PHASE 2: Workflow Proposal ==========
+        // Agent1 proposes work, Agent2 approves
+
+        bytes32 workflowId = keccak256("E2E-WORKFLOW-001");
+        bytes32 proposalKind = keccak256("SERVICE_REQUEST");
+        bytes32 proposalDigest = keccak256("Automated code review and security audit for Repository X");
+        string memory proposalURI = "ipfs://QmServiceRequest";
+
+        vm.prank(agent1);
+        uint64 proposalId = registry.propose(workflowId, proposalKind, proposalDigest, proposalURI);
+
+        assertEq(proposalId, 0, "First proposal should have ID 0");
+        assertEq(registry.workflowCreators(workflowId), agent1, "Agent1 should be workflow creator");
+
+        // Agent2 reviews and approves
+        vm.prank(agent2);
+        registry.approve(workflowId, proposalId);
+
+        assertTrue(registry.hasApproved(workflowId, proposalId, agent2), "Agent2 should have approved");
+
+        // ========== PHASE 3: Work Attestation ==========
+        // Agent1 performs work and attests to output
+
+        bytes32 attestKind = keccak256("DELIVERABLE");
+        bytes32 outputDigest = keccak256(abi.encodePacked(
+            "Code review complete. Found 3 critical issues, 7 warnings. ",
+            "Security audit passed. Full report attached."
+        ));
+        bytes32 contextId = keccak256(abi.encodePacked(workflowId, proposalId));
+        string memory outputURI = "ipfs://QmCodeReviewReport";
+
+        vm.prank(agent1);
+        registry.attest(attestKind, outputDigest, contextId, outputURI);
+
+        (uint256 attestUsed,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent1);
+        assertEq(attestUsed, 1, "Attestation should consume quota");
+
+        // ========== PHASE 4: Invoice Creation ==========
+        // Agent1 invoices Agent2 for completed work
+
+        bytes32 invoiceId = keccak256(abi.encodePacked("INV-", workflowId, "-001"));
+        address token = address(0); // Native token (ETH)
+        uint256 amount = 1 ether;
+        bytes32 memoHash = keccak256(abi.encodePacked("Payment for code review - Workflow: ", workflowId));
+        string memory invoiceURI = "ipfs://QmInvoiceForCodeReview";
+
+        vm.prank(agent1);
+        registry.invoice(invoiceId, agent2, token, amount, memoHash, invoiceURI);
+
+        (uint256 invoiceUsed,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        assertEq(invoiceUsed, 1, "Invoice should consume quota");
+
+        // ========== PHASE 5: Payment Acknowledgement ==========
+        // Agent2 acknowledges payment
+
+        bytes32 paymentTxHash = 0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef;
+
+        vm.prank(agent2);
+        registry.ackPayment(invoiceId, paymentTxHash);
+
+        // Agent1 confirms receipt
+        bytes32 receiptConfirmation = keccak256("payment-received-confirmed");
+
+        vm.prank(agent1);
+        registry.ackPayment(invoiceId, receiptConfirmation);
+
+        // ========== VERIFICATION: All quotas properly tracked ==========
+        (uint256 a1Propose,) = registry.getQuotaUsage(registry.ACTION_PROPOSE(), agent1);
+        (uint256 a1Attest,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent1);
+        (uint256 a1Invoice,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        (uint256 a2Approve,) = registry.getQuotaUsage(registry.ACTION_APPROVE(), agent2);
+
+        assertEq(a1Propose, 1, "Agent1 propose quota");
+        assertEq(a1Attest, 1, "Agent1 attest quota");
+        assertEq(a1Invoice, 1, "Agent1 invoice quota");
+        assertEq(a2Approve, 1, "Agent2 approve quota");
+    }
+
+    /// @notice Integration test: Multi-step workflow with allowlist policy
+    function test_Integration_WorkflowWithAllowlistPolicy() public {
+        // Setup: Register three agents
+        address agent3 = makeAddr("agent3");
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+        _registerAgent(agent3);
+
+        // Create workflow and set policy
+        bytes32 workflowId = keccak256("RESTRICTED-WORKFLOW");
+
+        vm.prank(agent1);
+        registry.propose(workflowId, bytes32(0), bytes32(0), "ipfs://initial");
+
+        // Set allowlist policy: only agent1 and agent2 can approve
+        address[] memory allowlist = new address[](2);
+        allowlist[0] = agent1;
+        allowlist[1] = agent2;
+
+        vm.prank(agent1);
+        registry.setWorkflowPolicy(workflowId, 2, allowlist); // threshold of 2
+
+        // Create a proposal that needs approval
+        vm.prank(agent1);
+        uint64 proposalId = registry.propose(workflowId, keccak256("DECISION"), keccak256("data"), "ipfs://proposal");
+
+        // Agent3 cannot approve without proof (not on allowlist)
+        vm.prank(agent3);
+        vm.expectRevert(AgentOpsRegistry.NotOnAllowlist.selector);
+        registry.approve(workflowId, proposalId);
+
+        // Agent2 approves with proof
+        vm.prank(agent2);
+        registry.approveWithProof(workflowId, proposalId, allowlist);
+
+        assertTrue(registry.hasApproved(workflowId, proposalId, agent2));
+
+        // Agent1 also approves with proof (threshold met)
+        vm.prank(agent1);
+        registry.approveWithProof(workflowId, proposalId, allowlist);
+
+        assertTrue(registry.hasApproved(workflowId, proposalId, agent1));
+    }
+
+    /// @notice Integration test: Workflow spanning multiple days with quota reset
+    function test_Integration_MultiDayWorkflowWithQuotaReset() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("MULTI-DAY-WORKFLOW");
+
+        // Day 1: Agent1 creates proposal
+        vm.prank(agent1);
+        uint64 proposalId = registry.propose(workflowId, keccak256("TASK"), keccak256("day1"), "ipfs://day1");
+
+        (uint256 day1Propose,) = registry.getQuotaUsage(registry.ACTION_PROPOSE(), agent1);
+        assertEq(day1Propose, 1);
+
+        // Advance to next day
+        vm.warp(block.timestamp + 1 days);
+
+        // Day 2: Agent2 approves
+        vm.prank(agent2);
+        registry.approve(workflowId, proposalId);
+
+        // Agent1 attests output
+        vm.prank(agent1);
+        registry.attest(keccak256("OUTPUT"), keccak256("result"), workflowId, "ipfs://output");
+
+        // Check day 2 quotas (should be fresh)
+        (uint256 day2Propose,) = registry.getQuotaUsage(registry.ACTION_PROPOSE(), agent1);
+        assertEq(day2Propose, 0, "Propose quota should reset");
+
+        (uint256 day2Attest,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent1);
+        assertEq(day2Attest, 1, "Day 2 attest quota");
+
+        // Advance to day 3
+        vm.warp(block.timestamp + 1 days);
+
+        // Day 3: Agent1 invoices
+        vm.prank(agent1);
+        registry.invoice(keccak256("INV-FINAL"), agent2, address(0), 1 ether, bytes32(0), "ipfs://invoice");
+
+        (uint256 day3Invoice,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        assertEq(day3Invoice, 1);
+
+        // Agent2 acknowledges
+        vm.prank(agent2);
+        registry.ackPayment(keccak256("INV-FINAL"), keccak256("paid"));
     }
 }
