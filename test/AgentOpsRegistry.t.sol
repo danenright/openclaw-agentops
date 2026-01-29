@@ -543,4 +543,241 @@ contract AgentOpsRegistryTest is Test {
         uint256 newCount = registry.quotaCounts(registry.ACTION_ATTEST(), agent1, newExpectedDay);
         assertEq(newCount, 1);
     }
+
+    // ============ Proposal Tests ============
+
+    function test_ProposeReturnsIncrementingProposalId() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        bytes32 kind = keccak256("STEP");
+        bytes32 digest = keccak256("step-content");
+        string memory uri = "ipfs://QmProposal";
+
+        // First proposal should return 0
+        vm.prank(agent1);
+        uint64 proposalId1 = registry.propose(workflowId, kind, digest, uri);
+        assertEq(proposalId1, 0);
+
+        // Second proposal should return 1
+        vm.prank(agent1);
+        uint64 proposalId2 = registry.propose(workflowId, kind, digest, uri);
+        assertEq(proposalId2, 1);
+
+        // Third proposal should return 2
+        vm.prank(agent1);
+        uint64 proposalId3 = registry.propose(workflowId, kind, digest, uri);
+        assertEq(proposalId3, 2);
+
+        // Verify nextProposalId state
+        assertEq(registry.nextProposalId(), 3);
+    }
+
+    function test_ProposeEmitsEvent() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        bytes32 kind = keccak256("STEP");
+        bytes32 digest = keccak256("step-content");
+        string memory uri = "ipfs://QmProposal";
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.Proposed(agent1, workflowId, 0, kind, digest, uri, block.timestamp);
+        registry.propose(workflowId, kind, digest, uri);
+    }
+
+    function test_ProposeEmitsCorrectTimestamp() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        bytes32 kind = keccak256("STEP");
+        bytes32 digest = keccak256("step-content");
+        string memory uri = "ipfs://QmProposal";
+
+        uint256 expectedTimestamp = 1704067200;
+        vm.warp(expectedTimestamp);
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.Proposed(agent1, workflowId, 0, kind, digest, uri, expectedTimestamp);
+        registry.propose(workflowId, kind, digest, uri);
+    }
+
+    function test_RevertWhen_UnregisteredAgentProposes() public {
+        bytes32 workflowId = keccak256("workflow-1");
+        bytes32 kind = keccak256("STEP");
+        bytes32 digest = keccak256("step-content");
+        string memory uri = "ipfs://QmProposal";
+
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotRegistered.selector);
+        registry.propose(workflowId, kind, digest, uri);
+    }
+
+    function test_RevertWhen_ProposeWithURITooLong() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        bytes32 kind = keccak256("STEP");
+        bytes32 digest = keccak256("step-content");
+
+        // Create a URI that exceeds 200 characters
+        bytes memory longUri = new bytes(201);
+        for (uint256 i = 0; i < 201; i++) {
+            longUri[i] = "a";
+        }
+        string memory uri = string(longUri);
+
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.URITooLong.selector);
+        registry.propose(workflowId, kind, digest, uri);
+    }
+
+    function test_ProposeWithMaxLengthURI() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        bytes32 kind = keccak256("STEP");
+        bytes32 digest = keccak256("step-content");
+
+        // Create exactly 200 character URI (should succeed)
+        bytes memory exactUri = new bytes(200);
+        for (uint256 i = 0; i < 200; i++) {
+            exactUri[i] = "b";
+        }
+        string memory uri = string(exactUri);
+
+        vm.prank(agent1);
+        uint64 proposalId = registry.propose(workflowId, kind, digest, uri);
+
+        assertEq(proposalId, 0);
+        (uint256 used,) = registry.getQuotaUsage(registry.ACTION_PROPOSE(), agent1);
+        assertEq(used, 1);
+    }
+
+    function test_ProposeWithEmptyURI() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        bytes32 kind = keccak256("STEP");
+        bytes32 digest = keccak256("step-content");
+
+        vm.prank(agent1);
+        uint64 proposalId = registry.propose(workflowId, kind, digest, "");
+
+        assertEq(proposalId, 0);
+        (uint256 used,) = registry.getQuotaUsage(registry.ACTION_PROPOSE(), agent1);
+        assertEq(used, 1);
+    }
+
+    function test_ProposeGlobalCounterSharedAcrossAgents() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        bytes32 kind = keccak256("STEP");
+        bytes32 digest = keccak256("step-content");
+        string memory uri = "ipfs://QmProposal";
+
+        // agent1 creates first proposal
+        vm.prank(agent1);
+        uint64 proposalId1 = registry.propose(workflowId, kind, digest, uri);
+        assertEq(proposalId1, 0);
+
+        // agent2 creates second proposal - should get next ID
+        vm.prank(agent2);
+        uint64 proposalId2 = registry.propose(workflowId, kind, digest, uri);
+        assertEq(proposalId2, 1);
+
+        // agent1 creates third proposal - should get next ID
+        vm.prank(agent1);
+        uint64 proposalId3 = registry.propose(workflowId, kind, digest, uri);
+        assertEq(proposalId3, 2);
+
+        assertEq(registry.nextProposalId(), 3);
+    }
+
+    function test_ProposeMultipleWorkflows() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId1 = keccak256("workflow-1");
+        bytes32 workflowId2 = keccak256("workflow-2");
+        bytes32 kind = keccak256("STEP");
+        bytes32 digest = keccak256("step-content");
+        string memory uri = "ipfs://QmProposal";
+
+        vm.startPrank(agent1);
+
+        // Proposals across different workflows still use global counter
+        uint64 p1 = registry.propose(workflowId1, kind, digest, uri);
+        uint64 p2 = registry.propose(workflowId2, kind, digest, uri);
+        uint64 p3 = registry.propose(workflowId1, kind, digest, uri);
+
+        vm.stopPrank();
+
+        assertEq(p1, 0);
+        assertEq(p2, 1);
+        assertEq(p3, 2);
+    }
+
+    function test_ProposeWithDifferentKinds() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        bytes32 kind1 = keccak256("STEP");
+        bytes32 kind2 = keccak256("DECISION");
+        bytes32 kind3 = keccak256("OUTPUT");
+        bytes32 digest = keccak256("content");
+        string memory uri = "ipfs://QmProposal";
+
+        vm.startPrank(agent1);
+
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.Proposed(agent1, workflowId, 0, kind1, digest, uri, block.timestamp);
+        registry.propose(workflowId, kind1, digest, uri);
+
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.Proposed(agent1, workflowId, 1, kind2, digest, uri, block.timestamp);
+        registry.propose(workflowId, kind2, digest, uri);
+
+        vm.expectEmit(true, true, false, true);
+        emit AgentOpsRegistry.Proposed(agent1, workflowId, 2, kind3, digest, uri, block.timestamp);
+        registry.propose(workflowId, kind3, digest, uri);
+
+        vm.stopPrank();
+    }
+
+    function test_NextProposalIdInitialValue() public view {
+        assertEq(registry.nextProposalId(), 0);
+    }
+
+    function test_ProposeQuotaEnforcement() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        bytes32 kind = keccak256("STEP");
+        bytes32 digest = keccak256("step-content");
+        string memory uri = "ipfs://QmProposal";
+
+        vm.startPrank(agent1);
+
+        // Use up all 20 propose quota
+        for (uint256 i = 0; i < 20; i++) {
+            uint64 id = registry.propose(workflowId, kind, bytes32(i), uri);
+            assertEq(id, uint64(i));
+        }
+
+        // Verify nextProposalId
+        assertEq(registry.nextProposalId(), 20);
+
+        // 21st should fail
+        vm.expectRevert(AgentOpsRegistry.QuotaExceeded.selector);
+        registry.propose(workflowId, kind, digest, uri);
+
+        vm.stopPrank();
+
+        // Verify counter didn't increment on failed proposal
+        assertEq(registry.nextProposalId(), 20);
+    }
 }
