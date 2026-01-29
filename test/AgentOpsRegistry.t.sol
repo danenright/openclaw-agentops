@@ -437,6 +437,77 @@ contract AgentOpsRegistryTest is Test {
         assertEq(count, 1);
     }
 
+    // ============ Attestation Tests ============
+
+    function test_AttestEmitsEvent() public {
+        _registerAgent(agent1);
+
+        bytes32 kind = keccak256("OUTPUT");
+        bytes32 digest = keccak256("content-hash");
+        bytes32 context = keccak256("task-123");
+        string memory uri = "ipfs://QmAttestation";
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Attested(agent1, kind, digest, context, uri, block.timestamp);
+        registry.attest(kind, digest, context, uri);
+    }
+
+    function test_RevertWhen_AttestWithURITooLong() public {
+        _registerAgent(agent1);
+
+        bytes32 kind = keccak256("OUTPUT");
+        bytes32 digest = keccak256("content-hash");
+        bytes32 context = keccak256("task-123");
+
+        // Create a URI that exceeds 200 characters
+        bytes memory longUri = new bytes(201);
+        for (uint256 i = 0; i < 201; i++) {
+            longUri[i] = "a";
+        }
+        string memory uri = string(longUri);
+
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.URITooLong.selector);
+        registry.attest(kind, digest, context, uri);
+    }
+
+    function test_AttestWithMaxLengthURI() public {
+        _registerAgent(agent1);
+
+        bytes32 kind = keccak256("OUTPUT");
+        bytes32 digest = keccak256("content-hash");
+        bytes32 context = keccak256("task-123");
+
+        // Create exactly 200 character URI (should succeed)
+        bytes memory exactUri = new bytes(200);
+        for (uint256 i = 0; i < 200; i++) {
+            exactUri[i] = "b";
+        }
+        string memory uri = string(exactUri);
+
+        vm.prank(agent1);
+        registry.attest(kind, digest, context, uri);
+
+        // Verify quota was incremented (confirms success)
+        (uint256 used,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent1);
+        assertEq(used, 1);
+    }
+
+    function test_AttestWithEmptyURI() public {
+        _registerAgent(agent1);
+
+        bytes32 kind = keccak256("OUTPUT");
+        bytes32 digest = keccak256("content-hash");
+        bytes32 context = keccak256("task-123");
+
+        vm.prank(agent1);
+        registry.attest(kind, digest, context, "");
+
+        (uint256 used,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent1);
+        assertEq(used, 1);
+    }
+
     function test_DayCalculation() public {
         // Test that day calculation is consistent
         uint256 currentTimestamp = 1704067200; // Jan 1, 2024 00:00:00 UTC
