@@ -70,6 +70,9 @@ contract AgentOpsRegistry {
     /// @notice Tracks the first proposer (creator) of each workflow
     mapping(bytes32 => address) public workflowCreators;
 
+    /// @notice Custom quota limits per action type (0 means use default)
+    mapping(bytes32 => uint256) public quotaLimits;
+
     // ============ Events ============
 
     /// @notice Emitted when an agent is registered
@@ -119,6 +122,12 @@ contract AgentOpsRegistry {
 
     /// @notice Emitted when a payment is acknowledged
     event PaymentAcknowledged(address indexed acker, bytes32 indexed invoiceId, bytes32 paymentRef, uint256 timestamp);
+
+    /// @notice Emitted when a quota limit is updated
+    event QuotaLimitUpdated(bytes32 indexed action, uint256 newLimit);
+
+    /// @notice Emitted when the authorizer is transferred
+    event AuthorizerTransferred(address indexed oldAuthorizer, address indexed newAuthorizer);
 
     // ============ Errors ============
 
@@ -378,10 +387,20 @@ contract AgentOpsRegistry {
 
     // ============ Admin Functions ============
 
-    /// @notice Update the authorizer address
+    /// @notice Update the quota limit for an action type
+    /// @param _action The action type identifier (ACTION_ATTEST, ACTION_PROPOSE, etc.)
+    /// @param _limit The new daily quota limit (0 to reset to default)
+    function setQuotaLimit(bytes32 _action, uint256 _limit) external onlyAuthorizer {
+        quotaLimits[_action] = _limit;
+        emit QuotaLimitUpdated(_action, _limit);
+    }
+
+    /// @notice Transfer the authorizer role to a new address
     /// @param _newAuthorizer The new authorizer address
     function setAuthorizer(address _newAuthorizer) external onlyAuthorizer {
+        address oldAuthorizer = authorizer;
         authorizer = _newAuthorizer;
+        emit AuthorizerTransferred(oldAuthorizer, _newAuthorizer);
     }
 
     // ============ Internal Functions ============
@@ -392,10 +411,13 @@ contract AgentOpsRegistry {
         return block.timestamp / 1 days;
     }
 
-    /// @notice Get the default quota limit for an action type
+    /// @notice Get the quota limit for an action type (custom or default)
     /// @param _action The action type identifier
-    /// @return The default quota limit
-    function _getDefaultQuota(bytes32 _action) internal pure returns (uint256) {
+    /// @return The quota limit (custom if set, otherwise default)
+    function _getQuotaLimit(bytes32 _action) internal view returns (uint256) {
+        uint256 customLimit = quotaLimits[_action];
+        if (customLimit > 0) return customLimit;
+
         if (_action == ACTION_ATTEST) return DEFAULT_ATTEST_QUOTA;
         if (_action == ACTION_PROPOSE) return DEFAULT_PROPOSE_QUOTA;
         if (_action == ACTION_APPROVE) return DEFAULT_APPROVE_QUOTA;
@@ -409,7 +431,7 @@ contract AgentOpsRegistry {
     function _checkAndIncrementQuota(bytes32 _action, address _agent) internal {
         uint256 currentDay = _getCurrentDay();
         uint256 currentCount = quotaCounts[_action][_agent][currentDay];
-        uint256 limit = _getDefaultQuota(_action);
+        uint256 limit = _getQuotaLimit(_action);
 
         if (currentCount >= limit) revert QuotaExceeded();
 
@@ -422,10 +444,10 @@ contract AgentOpsRegistry {
     /// @param _action The action type identifier
     /// @param _agent The agent address
     /// @return used The number of actions used today
-    /// @return limit The daily limit for this action
+    /// @return limit The daily limit for this action (custom if set, otherwise default)
     function getQuotaUsage(bytes32 _action, address _agent) external view returns (uint256 used, uint256 limit) {
         uint256 currentDay = _getCurrentDay();
         used = quotaCounts[_action][_agent][currentDay];
-        limit = _getDefaultQuota(_action);
+        limit = _getQuotaLimit(_action);
     }
 }

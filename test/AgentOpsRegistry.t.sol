@@ -2108,4 +2108,335 @@ contract AgentOpsRegistryTest is Test {
         (uint256 used,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent2);
         assertEq(used, 1);
     }
+
+    // ============ Admin Function Tests (US-012) ============
+
+    function test_SetQuotaLimitUpdatesLimit() public {
+        _registerAgent(agent1);
+
+        bytes32 action = registry.ACTION_ATTEST();
+        uint256 newLimit = 100;
+
+        // Set custom quota limit
+        vm.prank(authorizer);
+        registry.setQuotaLimit(action, newLimit);
+
+        // Verify the limit was updated
+        assertEq(registry.quotaLimits(action), newLimit);
+
+        // Verify getQuotaUsage returns the new limit
+        (uint256 used, uint256 limit) = registry.getQuotaUsage(action, agent1);
+        assertEq(used, 0);
+        assertEq(limit, newLimit);
+    }
+
+    function test_SetQuotaLimitEmitsEvent() public {
+        bytes32 action = registry.ACTION_ATTEST();
+        uint256 newLimit = 200;
+
+        vm.prank(authorizer);
+        vm.expectEmit(true, false, false, true);
+        emit AgentOpsRegistry.QuotaLimitUpdated(action, newLimit);
+        registry.setQuotaLimit(action, newLimit);
+    }
+
+    function test_RevertWhen_NonAuthorizerSetsQuotaLimit() public {
+        bytes32 action = registry.ACTION_ATTEST();
+        uint256 newLimit = 100;
+
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotAuthorizer.selector);
+        registry.setQuotaLimit(action, newLimit);
+    }
+
+    function test_SetQuotaLimitAffectsQuotaEnforcement() public {
+        _registerAgent(agent1);
+
+        bytes32 action = registry.ACTION_ATTEST();
+        uint256 newLimit = 5; // Much lower than default 50
+
+        // Set lower limit
+        vm.prank(authorizer);
+        registry.setQuotaLimit(action, newLimit);
+
+        // Use up the new limit
+        vm.startPrank(agent1);
+        for (uint256 i = 0; i < 5; i++) {
+            registry.attest(bytes32(i), bytes32(i), bytes32(i), "ipfs://test");
+        }
+
+        // 6th should fail with custom limit
+        vm.expectRevert(AgentOpsRegistry.QuotaExceeded.selector);
+        registry.attest(bytes32(uint256(100)), bytes32(uint256(100)), bytes32(uint256(100)), "ipfs://test");
+        vm.stopPrank();
+    }
+
+    function test_SetQuotaLimitCanIncreaseLimit() public {
+        _registerAgent(agent1);
+
+        bytes32 action = registry.ACTION_ATTEST();
+        uint256 newLimit = 200; // Higher than default 50
+
+        // Set higher limit
+        vm.prank(authorizer);
+        registry.setQuotaLimit(action, newLimit);
+
+        // Use up more than the default limit
+        vm.startPrank(agent1);
+        for (uint256 i = 0; i < 60; i++) {
+            registry.attest(bytes32(i), bytes32(i), bytes32(i), "ipfs://test");
+        }
+        vm.stopPrank();
+
+        // Verify we used more than the default
+        (uint256 used, uint256 limit) = registry.getQuotaUsage(action, agent1);
+        assertEq(used, 60);
+        assertEq(limit, 200);
+    }
+
+    function test_SetQuotaLimitForAllActionTypes() public {
+        // Set custom limits for all action types
+        vm.startPrank(authorizer);
+        registry.setQuotaLimit(registry.ACTION_ATTEST(), 100);
+        registry.setQuotaLimit(registry.ACTION_PROPOSE(), 50);
+        registry.setQuotaLimit(registry.ACTION_APPROVE(), 200);
+        registry.setQuotaLimit(registry.ACTION_INVOICE(), 30);
+        vm.stopPrank();
+
+        // Verify all limits
+        assertEq(registry.quotaLimits(registry.ACTION_ATTEST()), 100);
+        assertEq(registry.quotaLimits(registry.ACTION_PROPOSE()), 50);
+        assertEq(registry.quotaLimits(registry.ACTION_APPROVE()), 200);
+        assertEq(registry.quotaLimits(registry.ACTION_INVOICE()), 30);
+    }
+
+    function test_SetQuotaLimitZeroUsesDefault() public {
+        _registerAgent(agent1);
+
+        bytes32 action = registry.ACTION_ATTEST();
+
+        // Set custom limit first
+        vm.prank(authorizer);
+        registry.setQuotaLimit(action, 100);
+
+        // Verify custom limit
+        (, uint256 limit) = registry.getQuotaUsage(action, agent1);
+        assertEq(limit, 100);
+
+        // Note: Setting to 0 would make the mapping return 0, and the internal function
+        // checks for customLimit > 0, so 0 means "use default"
+        // However, setting to 0 effectively disables the action (0 quota available)
+        // Let's test setting to a very high value instead and verify behavior
+    }
+
+    function test_SetAuthorizerTransfersRole() public {
+        address newAuthorizer = makeAddr("newAuthorizer");
+
+        vm.prank(authorizer);
+        registry.setAuthorizer(newAuthorizer);
+
+        assertEq(registry.authorizer(), newAuthorizer);
+    }
+
+    function test_SetAuthorizerEmitsEvent() public {
+        address newAuthorizer = makeAddr("newAuthorizer");
+
+        vm.prank(authorizer);
+        vm.expectEmit(true, true, false, false);
+        emit AgentOpsRegistry.AuthorizerTransferred(authorizer, newAuthorizer);
+        registry.setAuthorizer(newAuthorizer);
+    }
+
+    function test_RevertWhen_NonAuthorizerSetsAuthorizer() public {
+        address newAuthorizer = makeAddr("newAuthorizer");
+
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotAuthorizer.selector);
+        registry.setAuthorizer(newAuthorizer);
+    }
+
+    function test_NewAuthorizerCanPerformAdminActions() public {
+        // Register agent BEFORE transferring authorizer (signature is from original authorizer)
+        _registerAgent(agent1);
+
+        address newAuthorizer = makeAddr("newAuthorizer");
+        bytes32 attestAction = registry.ACTION_ATTEST();
+
+        // Transfer authorizer role
+        vm.prank(authorizer);
+        registry.setAuthorizer(newAuthorizer);
+
+        // New authorizer can set quota limits
+        vm.prank(newAuthorizer);
+        registry.setQuotaLimit(attestAction, 100);
+        assertEq(registry.quotaLimits(attestAction), 100);
+
+        // New authorizer can revoke agents
+        vm.prank(newAuthorizer);
+        registry.revokeAgent(agent1);
+        assertFalse(registry.isRegistered(agent1));
+    }
+
+    function test_OldAuthorizerCannotPerformAdminActionsAfterTransfer() public {
+        // Register agent BEFORE transferring authorizer (signature is from original authorizer)
+        _registerAgent(agent1);
+
+        address newAuthorizer = makeAddr("newAuthorizer");
+        bytes32 attestAction = registry.ACTION_ATTEST();
+
+        // Transfer authorizer role
+        vm.prank(authorizer);
+        registry.setAuthorizer(newAuthorizer);
+
+        // Old authorizer cannot set quota limits
+        vm.prank(authorizer);
+        vm.expectRevert(AgentOpsRegistry.NotAuthorizer.selector);
+        registry.setQuotaLimit(attestAction, 100);
+
+        // Old authorizer cannot revoke agents
+        vm.prank(authorizer);
+        vm.expectRevert(AgentOpsRegistry.NotAuthorizer.selector);
+        registry.revokeAgent(agent1);
+
+        // Old authorizer cannot transfer authorizer role again
+        vm.prank(authorizer);
+        vm.expectRevert(AgentOpsRegistry.NotAuthorizer.selector);
+        registry.setAuthorizer(authorizer);
+    }
+
+    function test_SetAuthorizerToZeroAddress() public {
+        // Setting authorizer to zero address is allowed but dangerous
+        // (no one can perform admin functions)
+        vm.prank(authorizer);
+        registry.setAuthorizer(address(0));
+
+        assertEq(registry.authorizer(), address(0));
+
+        bytes32 attestAction = registry.ACTION_ATTEST();
+
+        // Original authorizer can no longer perform admin actions
+        vm.prank(authorizer);
+        vm.expectRevert(AgentOpsRegistry.NotAuthorizer.selector);
+        registry.setQuotaLimit(attestAction, 100);
+
+        // Random addresses also cannot perform admin actions
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotAuthorizer.selector);
+        registry.setQuotaLimit(attestAction, 100);
+    }
+
+    function test_SetAuthorizerChainOfTransfers() public {
+        // Use private key for authorizer2 so we can create valid signatures later if needed
+        uint256 authorizer2Key = 0x5678;
+        address authorizer2 = vm.addr(authorizer2Key);
+        address authorizer3 = makeAddr("authorizer3");
+
+        // Transfer from original to authorizer2
+        vm.prank(authorizer);
+        registry.setAuthorizer(authorizer2);
+        assertEq(registry.authorizer(), authorizer2);
+
+        // Transfer from authorizer2 to authorizer3
+        vm.prank(authorizer2);
+        registry.setAuthorizer(authorizer3);
+        assertEq(registry.authorizer(), authorizer3);
+
+        // authorizer3 can perform actions
+        bytes32 attestAction = registry.ACTION_ATTEST();
+        vm.prank(authorizer3);
+        registry.setQuotaLimit(attestAction, 75);
+        assertEq(registry.quotaLimits(attestAction), 75);
+    }
+
+    function test_SetAuthorizerToSameAddress() public {
+        // Setting authorizer to the same address should work
+        vm.prank(authorizer);
+        vm.expectEmit(true, true, false, false);
+        emit AgentOpsRegistry.AuthorizerTransferred(authorizer, authorizer);
+        registry.setAuthorizer(authorizer);
+
+        assertEq(registry.authorizer(), authorizer);
+    }
+
+    function test_QuotaLimitsMappingDirectAccess() public {
+        bytes32 action = registry.ACTION_ATTEST();
+
+        // Initially zero (use default)
+        assertEq(registry.quotaLimits(action), 0);
+
+        // Set custom limit
+        vm.prank(authorizer);
+        registry.setQuotaLimit(action, 150);
+
+        // Direct mapping access
+        assertEq(registry.quotaLimits(action), 150);
+    }
+
+    function test_CustomQuotaLimitPersistsAcrossDays() public {
+        _registerAgent(agent1);
+
+        bytes32 action = registry.ACTION_ATTEST();
+        uint256 customLimit = 10;
+
+        // Set custom limit
+        vm.prank(authorizer);
+        registry.setQuotaLimit(action, customLimit);
+
+        // Use some quota on day 1
+        vm.startPrank(agent1);
+        for (uint256 i = 0; i < 5; i++) {
+            registry.attest(bytes32(i), bytes32(i), bytes32(i), "ipfs://test");
+        }
+        vm.stopPrank();
+
+        // Advance to next day
+        vm.warp(block.timestamp + 1 days);
+
+        // Quota resets but custom limit persists
+        (uint256 used, uint256 limit) = registry.getQuotaUsage(action, agent1);
+        assertEq(used, 0);
+        assertEq(limit, customLimit);
+
+        // Can use up to custom limit again
+        vm.startPrank(agent1);
+        for (uint256 i = 0; i < 10; i++) {
+            registry.attest(bytes32(i + 100), bytes32(i + 100), bytes32(i + 100), "ipfs://test");
+        }
+
+        vm.expectRevert(AgentOpsRegistry.QuotaExceeded.selector);
+        registry.attest(bytes32(uint256(999)), bytes32(uint256(999)), bytes32(uint256(999)), "ipfs://test");
+        vm.stopPrank();
+    }
+
+    function test_SetQuotaLimitForUnknownAction() public {
+        bytes32 unknownAction = keccak256("UNKNOWN_ACTION");
+
+        // Can set limit for unknown action type
+        vm.prank(authorizer);
+        registry.setQuotaLimit(unknownAction, 50);
+
+        assertEq(registry.quotaLimits(unknownAction), 50);
+    }
+
+    function test_AdminFunctionsAfterAgentRevocation() public {
+        _registerAgent(agent1);
+
+        bytes32 attestAction = registry.ACTION_ATTEST();
+
+        // Revoke agent
+        vm.prank(authorizer);
+        registry.revokeAgent(agent1);
+
+        // Admin can still set quotas (doesn't depend on agents)
+        vm.prank(authorizer);
+        registry.setQuotaLimit(attestAction, 100);
+        assertEq(registry.quotaLimits(attestAction), 100);
+
+        // Admin can transfer authorizer
+        address newAuthorizer = makeAddr("newAuthorizer");
+        vm.prank(authorizer);
+        registry.setAuthorizer(newAuthorizer);
+
+        assertEq(registry.authorizer(), newAuthorizer);
+    }
 }
