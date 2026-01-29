@@ -279,7 +279,7 @@ export class AgentOpsClient {
   /**
    * Create a workflow proposal
    */
-  async propose(params: ProposeParams): Promise<TxResult & { proposalId?: bigint }> {
+  async propose(params: ProposeParams): Promise<TxResult & { proposalId: bigint }> {
     if (!this.walletClient?.account) {
       throw new Error("Wallet client not configured. Call setWalletClient first.");
     }
@@ -294,10 +294,36 @@ export class AgentOpsClient {
       args: [workflowId, kind, params.payloadDigest, params.uri],
     });
 
+    // Wait for receipt to extract proposalId from event logs
+    const receipt = await this.publicClient.waitForTransactionReceipt({ hash: txHash });
+
+    // Parse the Proposed event to get proposalId
+    // Event signature: Proposed(address indexed agent, bytes32 indexed workflowId, uint64 proposalId, ...)
+    let proposalId = 0n;
+    for (const log of receipt.logs) {
+      // Check if this log is from our contract
+      if (log.address.toLowerCase() === this.config.contractAddress.toLowerCase()) {
+        // Proposed event topic: keccak256("Proposed(address,bytes32,uint64,bytes32,bytes32,string,uint256)")
+        const proposedEventTopic = keccak256(
+          toHex("Proposed(address,bytes32,uint64,bytes32,bytes32,string,uint256)")
+        );
+        if (log.topics[0] === proposedEventTopic) {
+          // proposalId is the first non-indexed data field (uint64)
+          // The data contains: proposalId (uint64), kind (bytes32), digest (bytes32), uri (string), timestamp (uint256)
+          // uint64 is padded to 32 bytes in ABI encoding
+          const dataWithoutPrefix = log.data.slice(2); // Remove 0x
+          const proposalIdHex = dataWithoutPrefix.slice(0, 64); // First 32 bytes (64 hex chars)
+          proposalId = BigInt("0x" + proposalIdHex);
+          break;
+        }
+      }
+    }
+
     return {
       txHash,
       explorerUrl: this.getExplorerUrl(txHash),
       success: true,
+      proposalId,
     };
   }
 

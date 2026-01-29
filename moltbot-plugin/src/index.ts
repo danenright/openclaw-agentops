@@ -310,7 +310,7 @@ export default function register(api: MoltbotPluginApi): void {
    */
   api.registerCommand({
     name: "agentops_propose",
-    description: "Propose a workflow step for approval",
+    description: "Propose a workflow step for multi-agent approval. Returns proposalId for tracking.",
     acceptsArgs: true,
     requireAuth: true,
     handler: async (ctx: CommandContext): Promise<CommandResult> => {
@@ -318,7 +318,13 @@ export default function register(api: MoltbotPluginApi): void {
         const args = ctx.args || [];
         if (args.length < 4) {
           return {
-            text: "Usage: agentops_propose <workflowId> <kind> <payloadDigest> <uri>",
+            text: "Usage: agentops_propose <workflowId> <kind> <payloadDigest> <uri>\n\n" +
+              "Parameters:\n" +
+              "  workflowId     - Workflow identifier (string or bytes32 hash)\n" +
+              "  kind           - Type of proposal (string or bytes32 hash)\n" +
+              "  payloadDigest  - Hash of the proposal payload (bytes32)\n" +
+              "  uri            - URI pointing to full proposal details (max 200 chars)\n\n" +
+              "Returns: proposalId, transaction hash, and explorer link",
           };
         }
 
@@ -337,7 +343,7 @@ export default function register(api: MoltbotPluginApi): void {
         });
 
         return {
-          text: formatTxResult(result, "Proposal created"),
+          text: `${formatTxResult(result, "Proposal created")}\nProposal ID: ${result.proposalId}`,
           data: result,
         };
       } catch (error) {
