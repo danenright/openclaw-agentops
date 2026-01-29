@@ -780,4 +780,192 @@ contract AgentOpsRegistryTest is Test {
         // Verify counter didn't increment on failed proposal
         assertEq(registry.nextProposalId(), 20);
     }
+
+    // ============ Approval Tests ============
+
+    function test_ApproveEmitsEvent() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        uint64 proposalId = 0;
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Approved(agent1, workflowId, proposalId, block.timestamp);
+        registry.approve(workflowId, proposalId);
+    }
+
+    function test_ApproveEmitsCorrectTimestamp() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        uint64 proposalId = 0;
+
+        uint256 expectedTimestamp = 1704067200;
+        vm.warp(expectedTimestamp);
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Approved(agent1, workflowId, proposalId, expectedTimestamp);
+        registry.approve(workflowId, proposalId);
+    }
+
+    function test_RevertWhen_UnregisteredAgentApproves() public {
+        bytes32 workflowId = keccak256("workflow-1");
+        uint64 proposalId = 0;
+
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotRegistered.selector);
+        registry.approve(workflowId, proposalId);
+    }
+
+    function test_ApproveSetsHasApproved() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        uint64 proposalId = 0;
+
+        // Verify not approved before
+        assertFalse(registry.hasApproved(workflowId, proposalId, agent1));
+
+        vm.prank(agent1);
+        registry.approve(workflowId, proposalId);
+
+        // Verify approved after
+        assertTrue(registry.hasApproved(workflowId, proposalId, agent1));
+    }
+
+    function test_RevertWhen_DuplicateApproval() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        uint64 proposalId = 0;
+
+        // First approval should succeed
+        vm.prank(agent1);
+        registry.approve(workflowId, proposalId);
+
+        // Second approval should fail
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.AlreadyApproved.selector);
+        registry.approve(workflowId, proposalId);
+    }
+
+    function test_DuplicateApprovalDoesNotIncrementQuota() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        uint64 proposalId = 0;
+
+        // First approval
+        vm.prank(agent1);
+        registry.approve(workflowId, proposalId);
+
+        (uint256 usedBefore,) = registry.getQuotaUsage(registry.ACTION_APPROVE(), agent1);
+        assertEq(usedBefore, 1);
+
+        // Attempt duplicate approval (should fail)
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.AlreadyApproved.selector);
+        registry.approve(workflowId, proposalId);
+
+        // Quota should not have changed
+        (uint256 usedAfter,) = registry.getQuotaUsage(registry.ACTION_APPROVE(), agent1);
+        assertEq(usedAfter, 1);
+    }
+
+    function test_MultipleAgentsCanApprove() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        uint64 proposalId = 0;
+
+        // agent1 approves
+        vm.prank(agent1);
+        registry.approve(workflowId, proposalId);
+
+        // agent2 can also approve the same proposal
+        vm.prank(agent2);
+        registry.approve(workflowId, proposalId);
+
+        // Both should be marked as approved
+        assertTrue(registry.hasApproved(workflowId, proposalId, agent1));
+        assertTrue(registry.hasApproved(workflowId, proposalId, agent2));
+    }
+
+    function test_ApprovalIsolatedByProposalId() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        uint64 proposalId1 = 0;
+        uint64 proposalId2 = 1;
+
+        // Approve proposalId1
+        vm.prank(agent1);
+        registry.approve(workflowId, proposalId1);
+
+        // Should still be able to approve proposalId2
+        vm.prank(agent1);
+        registry.approve(workflowId, proposalId2);
+
+        assertTrue(registry.hasApproved(workflowId, proposalId1, agent1));
+        assertTrue(registry.hasApproved(workflowId, proposalId2, agent1));
+    }
+
+    function test_ApprovalIsolatedByWorkflowId() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId1 = keccak256("workflow-1");
+        bytes32 workflowId2 = keccak256("workflow-2");
+        uint64 proposalId = 0;
+
+        // Approve in workflowId1
+        vm.prank(agent1);
+        registry.approve(workflowId1, proposalId);
+
+        // Should still be able to approve same proposalId in workflowId2
+        vm.prank(agent1);
+        registry.approve(workflowId2, proposalId);
+
+        assertTrue(registry.hasApproved(workflowId1, proposalId, agent1));
+        assertTrue(registry.hasApproved(workflowId2, proposalId, agent1));
+    }
+
+    function test_ApproveQuotaEnforcement() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+
+        vm.startPrank(agent1);
+
+        // Use up all 100 approve quota with different proposals
+        for (uint256 i = 0; i < 100; i++) {
+            registry.approve(workflowId, uint64(i));
+        }
+
+        // 101st should fail due to quota
+        vm.expectRevert(AgentOpsRegistry.QuotaExceeded.selector);
+        registry.approve(workflowId, 100);
+
+        vm.stopPrank();
+    }
+
+    function test_HasApprovedMappingDirectAccess() public {
+        _registerAgent(agent1);
+
+        bytes32 workflowId = keccak256("workflow-1");
+        uint64 proposalId = 42;
+
+        // Direct mapping access before approval
+        bool approvedBefore = registry.hasApproved(workflowId, proposalId, agent1);
+        assertFalse(approvedBefore);
+
+        vm.prank(agent1);
+        registry.approve(workflowId, proposalId);
+
+        // Direct mapping access after approval
+        bool approvedAfter = registry.hasApproved(workflowId, proposalId, agent1);
+        assertTrue(approvedAfter);
+    }
 }

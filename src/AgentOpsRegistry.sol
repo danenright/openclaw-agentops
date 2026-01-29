@@ -45,6 +45,9 @@ contract AgentOpsRegistry {
     /// @notice Global proposal counter
     uint64 public nextProposalId;
 
+    /// @notice Tracks approvals to prevent duplicates: workflowId => proposalId => approver => hasApproved
+    mapping(bytes32 => mapping(uint64 => mapping(address => bool))) public hasApproved;
+
     /// @notice Daily quota counts: actionType => agent => day => count
     mapping(bytes32 => mapping(address => mapping(uint256 => uint256))) public quotaCounts;
 
@@ -236,7 +239,11 @@ contract AgentOpsRegistry {
     /// @param _workflowId The workflow containing the proposal
     /// @param _proposalId The proposal to approve
     function approve(bytes32 _workflowId, uint64 _proposalId) external onlyRegistered {
+        if (hasApproved[_workflowId][_proposalId][msg.sender]) revert AlreadyApproved();
         _checkAndIncrementQuota(ACTION_APPROVE, msg.sender);
+
+        hasApproved[_workflowId][_proposalId][msg.sender] = true;
+
         emit Approved(msg.sender, _workflowId, _proposalId, block.timestamp);
     }
 
