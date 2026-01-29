@@ -255,7 +255,7 @@ export default function register(api: MoltbotPluginApi): void {
    */
   api.registerCommand({
     name: "agentops_attest",
-    description: "Attest to an output with a hash and URI reference",
+    description: "Attest to an output with a hash and URI reference. If text is provided (not a 0x hash), it will be hashed using canonical JSON for deterministic verification.",
     acceptsArgs: true,
     requireAuth: true,
     handler: async (ctx: CommandContext): Promise<CommandResult> => {
@@ -263,12 +263,18 @@ export default function register(api: MoltbotPluginApi): void {
         const args = ctx.args || [];
         if (args.length < 4) {
           return {
-            text: "Usage: agentops_attest <kind> <outputTextOrHash> <context> <uri>",
+            text: "Usage: agentops_attest <kind> <outputTextOrHash> <context> <uri>\n\n" +
+              "Parameters:\n" +
+              "  kind           - Type of attestation (string or bytes32 hash)\n" +
+              "  outputTextOrHash - Content to attest (text for auto-hashing, or 0x... hash)\n" +
+              "  context        - Context identifier like task ID (string or bytes32 hash)\n" +
+              "  uri            - URI pointing to the full artifact (max 200 chars)",
           };
         }
 
         const [kind, outputTextOrHash, context, uri] = args;
 
+        // Validate URI length before submission
         if (uri.length > 200) {
           return { text: AgentOpsError.URI_TOO_LONG };
         }
@@ -281,8 +287,16 @@ export default function register(api: MoltbotPluginApi): void {
           uri,
         });
 
+        // Format success message with digest info
+        const isTextInput = !outputTextOrHash.startsWith("0x");
+        let text = formatTxResult(result, "Attestation");
+        text += `\nDigest: ${result.digest}`;
+        if (isTextInput) {
+          text += " (computed from canonical JSON)";
+        }
+
         return {
-          text: formatTxResult(result, "Attestation"),
+          text,
           data: result,
         };
       } catch (error) {

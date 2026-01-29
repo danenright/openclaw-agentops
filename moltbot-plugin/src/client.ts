@@ -98,6 +98,42 @@ export class AgentOpsClient {
     return keccak256(toHex(value));
   }
 
+  /**
+   * Convert a value to canonical JSON string for deterministic hashing.
+   * Sorts object keys alphabetically at all nesting levels.
+   */
+  private toCanonicalJson(value: unknown): string {
+    return JSON.stringify(value, (_, v) => {
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        return Object.keys(v)
+          .sort()
+          .reduce((sorted: Record<string, unknown>, key) => {
+            sorted[key] = v[key];
+            return sorted;
+          }, {});
+      }
+      return v;
+    });
+  }
+
+  /**
+   * Compute digest from text, using canonical JSON if the text is valid JSON.
+   * Returns keccak256 hash of the canonical representation.
+   */
+  computeDigest(text: string): Hash {
+    let canonicalText: string;
+    try {
+      // Attempt to parse as JSON
+      const parsed = JSON.parse(text);
+      // Convert to canonical JSON (sorted keys)
+      canonicalText = this.toCanonicalJson(parsed);
+    } catch {
+      // Not valid JSON, use text as-is
+      canonicalText = text;
+    }
+    return keccak256(toHex(canonicalText));
+  }
+
   // ============ Read Functions ============
 
   /**
@@ -211,7 +247,7 @@ export class AgentOpsClient {
   /**
    * Create an attestation
    */
-  async attest(params: AttestParams): Promise<TxResult> {
+  async attest(params: AttestParams): Promise<TxResult & { digest: Hash }> {
     if (!this.walletClient?.account) {
       throw new Error("Wallet client not configured. Call setWalletClient first.");
     }
@@ -219,10 +255,10 @@ export class AgentOpsClient {
     const kind = this.toBytes32(params.kind);
     const context = this.toBytes32(params.context);
 
-    // Compute digest from content if string provided
+    // Compute digest from content using canonical JSON if text provided
     const digest =
       typeof params.outputTextOrHash === "string" && !params.outputTextOrHash.startsWith("0x")
-        ? keccak256(toHex(params.outputTextOrHash))
+        ? this.computeDigest(params.outputTextOrHash)
         : (params.outputTextOrHash as Hash);
 
     const txHash = await this.walletClient.writeContract({
@@ -236,6 +272,7 @@ export class AgentOpsClient {
       txHash,
       explorerUrl: this.getExplorerUrl(txHash),
       success: true,
+      digest,
     };
   }
 
