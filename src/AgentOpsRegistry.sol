@@ -39,6 +39,9 @@ contract AgentOpsRegistry {
     /// @notice Registration timestamp for each agent
     mapping(address => uint256) public registrationTime;
 
+    /// @notice Metadata URI for each registered agent
+    mapping(address => string) public metadataURI;
+
     /// @notice Global proposal counter
     uint64 public nextProposalId;
 
@@ -168,6 +171,7 @@ contract AgentOpsRegistry {
         isRegistered[msg.sender] = true;
         agentIdHash[msg.sender] = _agentIdHash;
         registrationTime[msg.sender] = block.timestamp;
+        metadataURI[msg.sender] = _metadataURI;
 
         emit AgentRegistered(msg.sender, _agentIdHash, _metadataURI);
     }
