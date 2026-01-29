@@ -26,6 +26,12 @@ export type {
 } from "./types.js";
 export { AgentOpsError } from "./types.js";
 export { AgentOpsRegistryABI } from "./abi.js";
+export {
+  loadConfig,
+  createConfig,
+  createChainConfig,
+  CHAIN_CONFIGS,
+} from "./config.js";
 
 /**
  * Plugin state

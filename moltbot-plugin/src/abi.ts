@@ -412,17 +412,28 @@ export const AgentOpsRegistryABI = [
   },
 
   // Errors
-  { type: "error", name: "NotAuthorizer", inputs: [] },
-  { type: "error", name: "NotRegistered", inputs: [] },
-  { type: "error", name: "AlreadyRegistered", inputs: [] },
-  { type: "error", name: "InvalidSignature", inputs: [] },
-  { type: "error", name: "ExpiredInvite", inputs: [] },
-  { type: "error", name: "NonceAlreadyUsed", inputs: [] },
-  { type: "error", name: "URITooLong", inputs: [] },
-  { type: "error", name: "QuotaExceeded", inputs: [] },
   { type: "error", name: "AlreadyApproved", inputs: [] },
+  { type: "error", name: "AlreadyRegistered", inputs: [] },
+  { type: "error", name: "ECDSAInvalidSignature", inputs: [] },
+  {
+    type: "error",
+    name: "ECDSAInvalidSignatureLength",
+    inputs: [{ name: "length", type: "uint256", internalType: "uint256" }],
+  },
+  {
+    type: "error",
+    name: "ECDSAInvalidSignatureS",
+    inputs: [{ name: "s", type: "bytes32", internalType: "bytes32" }],
+  },
+  { type: "error", name: "ExpiredInvite", inputs: [] },
+  { type: "error", name: "InvalidSignature", inputs: [] },
+  { type: "error", name: "NonceAlreadyUsed", inputs: [] },
+  { type: "error", name: "NotAuthorizer", inputs: [] },
   { type: "error", name: "NotOnAllowlist", inputs: [] },
+  { type: "error", name: "NotRegistered", inputs: [] },
   { type: "error", name: "NotWorkflowCreator", inputs: [] },
+  { type: "error", name: "QuotaExceeded", inputs: [] },
+  { type: "error", name: "URITooLong", inputs: [] },
 
   // Constructor
   {
