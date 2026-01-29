@@ -233,4 +233,243 @@ contract AgentOpsRegistryTest is Test {
     function _toEthSignedMessageHash(bytes32 hash) internal pure returns (bytes32) {
         return keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", hash));
     }
+
+    function _registerAgent(address agent) internal {
+        bytes32 agentIdHash = keccak256(abi.encodePacked(agent));
+        string memory metadataURI = "ipfs://QmTest";
+        uint64 expiresAt = uint64(block.timestamp + 1 hours);
+        bytes32 nonce = keccak256(abi.encodePacked(agent, block.timestamp));
+
+        bytes memory signature = _createSignature(agent, agentIdHash, metadataURI, expiresAt, nonce);
+        vm.prank(agent);
+        registry.registerAgent(agentIdHash, metadataURI, expiresAt, nonce, signature);
+    }
+
+    // ============ Quota Tests ============
+
+    function test_ActionTypeConstants() public view {
+        assertEq(registry.ACTION_ATTEST(), keccak256("ATTEST"));
+        assertEq(registry.ACTION_PROPOSE(), keccak256("PROPOSE"));
+        assertEq(registry.ACTION_APPROVE(), keccak256("APPROVE"));
+        assertEq(registry.ACTION_INVOICE(), keccak256("INVOICE"));
+    }
+
+    function test_AttestIncrementsQuota() public {
+        _registerAgent(agent1);
+
+        vm.prank(agent1);
+        registry.attest(bytes32(uint256(1)), bytes32(uint256(2)), bytes32(uint256(3)), "ipfs://test");
+
+        (uint256 used, uint256 limit) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent1);
+        assertEq(used, 1);
+        assertEq(limit, 50);
+    }
+
+    function test_ProposeIncrementsQuota() public {
+        _registerAgent(agent1);
+
+        vm.prank(agent1);
+        registry.propose(bytes32(uint256(1)), bytes32(uint256(2)), bytes32(uint256(3)), "ipfs://test");
+
+        (uint256 used, uint256 limit) = registry.getQuotaUsage(registry.ACTION_PROPOSE(), agent1);
+        assertEq(used, 1);
+        assertEq(limit, 20);
+    }
+
+    function test_ApproveIncrementsQuota() public {
+        _registerAgent(agent1);
+
+        vm.prank(agent1);
+        registry.approve(bytes32(uint256(1)), 0);
+
+        (uint256 used, uint256 limit) = registry.getQuotaUsage(registry.ACTION_APPROVE(), agent1);
+        assertEq(used, 1);
+        assertEq(limit, 100);
+    }
+
+    function test_InvoiceIncrementsQuota() public {
+        _registerAgent(agent1);
+
+        vm.prank(agent1);
+        registry.invoice(bytes32(uint256(1)), address(0x123), address(0), 100, bytes32(0), "ipfs://test");
+
+        (uint256 used, uint256 limit) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        assertEq(used, 1);
+        assertEq(limit, 20);
+    }
+
+    function test_RevertWhen_AttestQuotaExceeded() public {
+        _registerAgent(agent1);
+
+        // Use up all 50 attest quota
+        vm.startPrank(agent1);
+        for (uint256 i = 0; i < 50; i++) {
+            registry.attest(bytes32(i), bytes32(i), bytes32(i), "ipfs://test");
+        }
+
+        // 51st should fail
+        vm.expectRevert(AgentOpsRegistry.QuotaExceeded.selector);
+        registry.attest(bytes32(uint256(100)), bytes32(uint256(100)), bytes32(uint256(100)), "ipfs://test");
+        vm.stopPrank();
+    }
+
+    function test_RevertWhen_ProposeQuotaExceeded() public {
+        _registerAgent(agent1);
+
+        // Use up all 20 propose quota
+        vm.startPrank(agent1);
+        for (uint256 i = 0; i < 20; i++) {
+            registry.propose(bytes32(i), bytes32(i), bytes32(i), "ipfs://test");
+        }
+
+        // 21st should fail
+        vm.expectRevert(AgentOpsRegistry.QuotaExceeded.selector);
+        registry.propose(bytes32(uint256(100)), bytes32(uint256(100)), bytes32(uint256(100)), "ipfs://test");
+        vm.stopPrank();
+    }
+
+    function test_RevertWhen_ApproveQuotaExceeded() public {
+        _registerAgent(agent1);
+
+        // Use up all 100 approve quota
+        vm.startPrank(agent1);
+        for (uint256 i = 0; i < 100; i++) {
+            registry.approve(bytes32(i), uint64(i));
+        }
+
+        // 101st should fail
+        vm.expectRevert(AgentOpsRegistry.QuotaExceeded.selector);
+        registry.approve(bytes32(uint256(100)), 100);
+        vm.stopPrank();
+    }
+
+    function test_RevertWhen_InvoiceQuotaExceeded() public {
+        _registerAgent(agent1);
+
+        // Use up all 20 invoice quota
+        vm.startPrank(agent1);
+        for (uint256 i = 0; i < 20; i++) {
+            registry.invoice(bytes32(i), address(0x123), address(0), 100, bytes32(0), "ipfs://test");
+        }
+
+        // 21st should fail
+        vm.expectRevert(AgentOpsRegistry.QuotaExceeded.selector);
+        registry.invoice(bytes32(uint256(100)), address(0x123), address(0), 100, bytes32(0), "ipfs://test");
+        vm.stopPrank();
+    }
+
+    function test_QuotaResetsOnNewDay() public {
+        _registerAgent(agent1);
+
+        // Use up all 50 attest quota on day 1
+        vm.startPrank(agent1);
+        for (uint256 i = 0; i < 50; i++) {
+            registry.attest(bytes32(i), bytes32(i), bytes32(i), "ipfs://test");
+        }
+        vm.stopPrank();
+
+        // Verify quota is exhausted
+        (uint256 used,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent1);
+        assertEq(used, 50);
+
+        // Advance time by 1 day
+        vm.warp(block.timestamp + 1 days);
+
+        // Quota should be reset - can attest again
+        vm.prank(agent1);
+        registry.attest(bytes32(uint256(999)), bytes32(uint256(999)), bytes32(uint256(999)), "ipfs://test");
+
+        // New day, new quota count
+        (uint256 usedAfter,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent1);
+        assertEq(usedAfter, 1);
+    }
+
+    function test_QuotaIsolatedBetweenAgents() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        // agent1 uses all attest quota
+        vm.startPrank(agent1);
+        for (uint256 i = 0; i < 50; i++) {
+            registry.attest(bytes32(i), bytes32(i), bytes32(i), "ipfs://test");
+        }
+        vm.stopPrank();
+
+        // agent2 should still be able to attest
+        vm.prank(agent2);
+        registry.attest(bytes32(uint256(1)), bytes32(uint256(2)), bytes32(uint256(3)), "ipfs://test");
+
+        (uint256 used1,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent1);
+        (uint256 used2,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent2);
+        assertEq(used1, 50);
+        assertEq(used2, 1);
+    }
+
+    function test_QuotaIsolatedBetweenActionTypes() public {
+        _registerAgent(agent1);
+
+        // Use all attest quota
+        vm.startPrank(agent1);
+        for (uint256 i = 0; i < 50; i++) {
+            registry.attest(bytes32(i), bytes32(i), bytes32(i), "ipfs://test");
+        }
+
+        // Should still be able to propose (different action type)
+        registry.propose(bytes32(uint256(1)), bytes32(uint256(2)), bytes32(uint256(3)), "ipfs://test");
+        vm.stopPrank();
+
+        (uint256 attestUsed,) = registry.getQuotaUsage(registry.ACTION_ATTEST(), agent1);
+        (uint256 proposeUsed,) = registry.getQuotaUsage(registry.ACTION_PROPOSE(), agent1);
+        assertEq(attestUsed, 50);
+        assertEq(proposeUsed, 1);
+    }
+
+    function test_QuotaCountsMapping() public {
+        _registerAgent(agent1);
+
+        uint256 currentDay = block.timestamp / 1 days;
+
+        vm.prank(agent1);
+        registry.attest(bytes32(uint256(1)), bytes32(uint256(2)), bytes32(uint256(3)), "ipfs://test");
+
+        // Direct mapping access
+        uint256 count = registry.quotaCounts(registry.ACTION_ATTEST(), agent1, currentDay);
+        assertEq(count, 1);
+    }
+
+    function test_DayCalculation() public {
+        // Test that day calculation is consistent
+        uint256 currentTimestamp = 1704067200; // Jan 1, 2024 00:00:00 UTC
+        vm.warp(currentTimestamp);
+
+        _registerAgent(agent1);
+
+        vm.prank(agent1);
+        registry.attest(bytes32(uint256(1)), bytes32(uint256(2)), bytes32(uint256(3)), "ipfs://test");
+
+        uint256 expectedDay = currentTimestamp / 1 days;
+        uint256 count = registry.quotaCounts(registry.ACTION_ATTEST(), agent1, expectedDay);
+        assertEq(count, 1);
+
+        // Move to just before midnight
+        vm.warp(currentTimestamp + 1 days - 1);
+
+        vm.prank(agent1);
+        registry.attest(bytes32(uint256(2)), bytes32(uint256(3)), bytes32(uint256(4)), "ipfs://test2");
+
+        // Should still be same day
+        count = registry.quotaCounts(registry.ACTION_ATTEST(), agent1, expectedDay);
+        assertEq(count, 2);
+
+        // Move to exactly midnight (new day)
+        vm.warp(currentTimestamp + 1 days);
+
+        vm.prank(agent1);
+        registry.attest(bytes32(uint256(3)), bytes32(uint256(4)), bytes32(uint256(5)), "ipfs://test3");
+
+        // Should be new day
+        uint256 newExpectedDay = (currentTimestamp + 1 days) / 1 days;
+        uint256 newCount = registry.quotaCounts(registry.ACTION_ATTEST(), agent1, newExpectedDay);
+        assertEq(newCount, 1);
+    }
 }

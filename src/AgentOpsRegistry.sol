@@ -45,6 +45,15 @@ contract AgentOpsRegistry {
     /// @notice Global proposal counter
     uint64 public nextProposalId;
 
+    /// @notice Daily quota counts: actionType => agent => day => count
+    mapping(bytes32 => mapping(address => mapping(uint256 => uint256))) public quotaCounts;
+
+    /// @notice Action type identifiers for quota tracking
+    bytes32 public constant ACTION_ATTEST = keccak256("ATTEST");
+    bytes32 public constant ACTION_PROPOSE = keccak256("PROPOSE");
+    bytes32 public constant ACTION_APPROVE = keccak256("APPROVE");
+    bytes32 public constant ACTION_INVOICE = keccak256("INVOICE");
+
     // ============ Events ============
 
     /// @notice Emitted when an agent is registered
@@ -192,6 +201,7 @@ contract AgentOpsRegistry {
     /// @param _uri URI pointing to the full artifact
     function attest(bytes32 _kind, bytes32 _digest, bytes32 _context, string calldata _uri) external onlyRegistered {
         if (bytes(_uri).length > MAX_URI_LENGTH) revert URITooLong();
+        _checkAndIncrementQuota(ACTION_ATTEST, msg.sender);
 
         emit Attested(msg.sender, _kind, _digest, _context, _uri, block.timestamp);
     }
@@ -215,6 +225,7 @@ contract AgentOpsRegistry {
         returns (uint64 proposalId)
     {
         if (bytes(_uri).length > MAX_URI_LENGTH) revert URITooLong();
+        _checkAndIncrementQuota(ACTION_PROPOSE, msg.sender);
 
         proposalId = nextProposalId++;
 
@@ -225,6 +236,7 @@ contract AgentOpsRegistry {
     /// @param _workflowId The workflow containing the proposal
     /// @param _proposalId The proposal to approve
     function approve(bytes32 _workflowId, uint64 _proposalId) external onlyRegistered {
+        _checkAndIncrementQuota(ACTION_APPROVE, msg.sender);
         emit Approved(msg.sender, _workflowId, _proposalId, block.timestamp);
     }
 
@@ -249,6 +261,7 @@ contract AgentOpsRegistry {
         onlyRegistered
     {
         if (bytes(_uri).length > MAX_URI_LENGTH) revert URITooLong();
+        _checkAndIncrementQuota(ACTION_INVOICE, msg.sender);
 
         emit Invoiced(msg.sender, _invoiceId, _payer, _token, _amount, _memoHash, _uri, block.timestamp);
     }
@@ -266,5 +279,50 @@ contract AgentOpsRegistry {
     /// @param _newAuthorizer The new authorizer address
     function setAuthorizer(address _newAuthorizer) external onlyAuthorizer {
         authorizer = _newAuthorizer;
+    }
+
+    // ============ Internal Functions ============
+
+    /// @notice Get the current day number for quota tracking
+    /// @return The current day calculated as block.timestamp / 1 days
+    function _getCurrentDay() internal view returns (uint256) {
+        return block.timestamp / 1 days;
+    }
+
+    /// @notice Get the default quota limit for an action type
+    /// @param _action The action type identifier
+    /// @return The default quota limit
+    function _getDefaultQuota(bytes32 _action) internal pure returns (uint256) {
+        if (_action == ACTION_ATTEST) return DEFAULT_ATTEST_QUOTA;
+        if (_action == ACTION_PROPOSE) return DEFAULT_PROPOSE_QUOTA;
+        if (_action == ACTION_APPROVE) return DEFAULT_APPROVE_QUOTA;
+        if (_action == ACTION_INVOICE) return DEFAULT_INVOICE_QUOTA;
+        return 0;
+    }
+
+    /// @notice Check if an agent has quota remaining and increment the count
+    /// @param _action The action type identifier
+    /// @param _agent The agent address
+    function _checkAndIncrementQuota(bytes32 _action, address _agent) internal {
+        uint256 currentDay = _getCurrentDay();
+        uint256 currentCount = quotaCounts[_action][_agent][currentDay];
+        uint256 limit = _getDefaultQuota(_action);
+
+        if (currentCount >= limit) revert QuotaExceeded();
+
+        quotaCounts[_action][_agent][currentDay] = currentCount + 1;
+    }
+
+    // ============ View Functions ============
+
+    /// @notice Get the current quota usage for an agent and action type
+    /// @param _action The action type identifier
+    /// @param _agent The agent address
+    /// @return used The number of actions used today
+    /// @return limit The daily limit for this action
+    function getQuotaUsage(bytes32 _action, address _agent) external view returns (uint256 used, uint256 limit) {
+        uint256 currentDay = _getCurrentDay();
+        used = quotaCounts[_action][_agent][currentDay];
+        limit = _getDefaultQuota(_action);
     }
 }
