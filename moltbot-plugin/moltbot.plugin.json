@@ -1,0 +1,47 @@
+{
+  "id": "agentops",
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "rpcUrl": {
+        "type": "string",
+        "description": "RPC URL for the target chain"
+      },
+      "chainId": {
+        "type": "number",
+        "description": "Chain ID of the target network"
+      },
+      "contractAddress": {
+        "type": "string",
+        "description": "Address of the AgentOpsRegistry contract"
+      },
+      "explorerBaseUrl": {
+        "type": "string",
+        "description": "Base URL for the block explorer"
+      },
+      "authorizerPublicKey": {
+        "type": "string",
+        "description": "Public key of the authorizer for invite verification"
+      }
+    },
+    "required": ["rpcUrl", "chainId", "contractAddress"]
+  },
+  "uiHints": {
+    "rpcUrl": {
+      "label": "RPC URL",
+      "sensitive": false
+    },
+    "chainId": {
+      "label": "Chain ID"
+    },
+    "contractAddress": {
+      "label": "Contract Address"
+    },
+    "explorerBaseUrl": {
+      "label": "Explorer URL"
+    },
+    "authorizerPublicKey": {
+      "label": "Authorizer Public Key"
+    }
+  }
+}

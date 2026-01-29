@@ -1,0 +1,433 @@
+/**
+ * AgentOpsRegistry contract ABI
+ * Generated from the Solidity contract
+ */
+export const AgentOpsRegistryABI = [
+  // Constants
+  {
+    type: "function",
+    name: "MAX_URI_LENGTH",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256", internalType: "uint256" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "DEFAULT_ATTEST_QUOTA",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256", internalType: "uint256" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "DEFAULT_PROPOSE_QUOTA",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256", internalType: "uint256" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "DEFAULT_APPROVE_QUOTA",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256", internalType: "uint256" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "DEFAULT_INVOICE_QUOTA",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256", internalType: "uint256" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "ACTION_ATTEST",
+    inputs: [],
+    outputs: [{ name: "", type: "bytes32", internalType: "bytes32" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "ACTION_PROPOSE",
+    inputs: [],
+    outputs: [{ name: "", type: "bytes32", internalType: "bytes32" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "ACTION_APPROVE",
+    inputs: [],
+    outputs: [{ name: "", type: "bytes32", internalType: "bytes32" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "ACTION_INVOICE",
+    inputs: [],
+    outputs: [{ name: "", type: "bytes32", internalType: "bytes32" }],
+    stateMutability: "view",
+  },
+
+  // State getters
+  {
+    type: "function",
+    name: "authorizer",
+    inputs: [],
+    outputs: [{ name: "", type: "address", internalType: "address" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "isRegistered",
+    inputs: [{ name: "", type: "address", internalType: "address" }],
+    outputs: [{ name: "", type: "bool", internalType: "bool" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "agentIdHash",
+    inputs: [{ name: "", type: "address", internalType: "address" }],
+    outputs: [{ name: "", type: "bytes32", internalType: "bytes32" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "registrationTime",
+    inputs: [{ name: "", type: "address", internalType: "address" }],
+    outputs: [{ name: "", type: "uint256", internalType: "uint256" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "metadataURI",
+    inputs: [{ name: "", type: "address", internalType: "address" }],
+    outputs: [{ name: "", type: "string", internalType: "string" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "nextProposalId",
+    inputs: [],
+    outputs: [{ name: "", type: "uint64", internalType: "uint64" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "hasApproved",
+    inputs: [
+      { name: "", type: "bytes32", internalType: "bytes32" },
+      { name: "", type: "uint64", internalType: "uint64" },
+      { name: "", type: "address", internalType: "address" },
+    ],
+    outputs: [{ name: "", type: "bool", internalType: "bool" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "quotaCounts",
+    inputs: [
+      { name: "", type: "bytes32", internalType: "bytes32" },
+      { name: "", type: "address", internalType: "address" },
+      { name: "", type: "uint256", internalType: "uint256" },
+    ],
+    outputs: [{ name: "", type: "uint256", internalType: "uint256" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "quotaLimits",
+    inputs: [{ name: "", type: "bytes32", internalType: "bytes32" }],
+    outputs: [{ name: "", type: "uint256", internalType: "uint256" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "usedNonces",
+    inputs: [{ name: "", type: "bytes32", internalType: "bytes32" }],
+    outputs: [{ name: "", type: "bool", internalType: "bool" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "workflowPolicies",
+    inputs: [{ name: "", type: "bytes32", internalType: "bytes32" }],
+    outputs: [
+      { name: "threshold", type: "uint8", internalType: "uint8" },
+      { name: "approversHash", type: "bytes32", internalType: "bytes32" },
+      { name: "creator", type: "address", internalType: "address" },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "workflowCreators",
+    inputs: [{ name: "", type: "bytes32", internalType: "bytes32" }],
+    outputs: [{ name: "", type: "address", internalType: "address" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "getQuotaUsage",
+    inputs: [
+      { name: "_action", type: "bytes32", internalType: "bytes32" },
+      { name: "_agent", type: "address", internalType: "address" },
+    ],
+    outputs: [
+      { name: "used", type: "uint256", internalType: "uint256" },
+      { name: "limit", type: "uint256", internalType: "uint256" },
+    ],
+    stateMutability: "view",
+  },
+
+  // Write functions
+  {
+    type: "function",
+    name: "registerAgent",
+    inputs: [
+      { name: "_agentIdHash", type: "bytes32", internalType: "bytes32" },
+      { name: "_metadataURI", type: "string", internalType: "string" },
+      { name: "_expiresAt", type: "uint64", internalType: "uint64" },
+      { name: "_nonce", type: "bytes32", internalType: "bytes32" },
+      { name: "_signature", type: "bytes", internalType: "bytes" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "attest",
+    inputs: [
+      { name: "_kind", type: "bytes32", internalType: "bytes32" },
+      { name: "_digest", type: "bytes32", internalType: "bytes32" },
+      { name: "_context", type: "bytes32", internalType: "bytes32" },
+      { name: "_uri", type: "string", internalType: "string" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "propose",
+    inputs: [
+      { name: "_workflowId", type: "bytes32", internalType: "bytes32" },
+      { name: "_kind", type: "bytes32", internalType: "bytes32" },
+      { name: "_digest", type: "bytes32", internalType: "bytes32" },
+      { name: "_uri", type: "string", internalType: "string" },
+    ],
+    outputs: [{ name: "proposalId", type: "uint64", internalType: "uint64" }],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "approve",
+    inputs: [
+      { name: "_workflowId", type: "bytes32", internalType: "bytes32" },
+      { name: "_proposalId", type: "uint64", internalType: "uint64" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "approveWithProof",
+    inputs: [
+      { name: "_workflowId", type: "bytes32", internalType: "bytes32" },
+      { name: "_proposalId", type: "uint64", internalType: "uint64" },
+      { name: "_allowlist", type: "address[]", internalType: "address[]" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "setWorkflowPolicy",
+    inputs: [
+      { name: "_workflowId", type: "bytes32", internalType: "bytes32" },
+      { name: "_threshold", type: "uint8", internalType: "uint8" },
+      { name: "_approversAllowlist", type: "address[]", internalType: "address[]" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "invoice",
+    inputs: [
+      { name: "_invoiceId", type: "bytes32", internalType: "bytes32" },
+      { name: "_payer", type: "address", internalType: "address" },
+      { name: "_token", type: "address", internalType: "address" },
+      { name: "_amount", type: "uint256", internalType: "uint256" },
+      { name: "_memoHash", type: "bytes32", internalType: "bytes32" },
+      { name: "_uri", type: "string", internalType: "string" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "ackPayment",
+    inputs: [
+      { name: "_invoiceId", type: "bytes32", internalType: "bytes32" },
+      { name: "_paymentRef", type: "bytes32", internalType: "bytes32" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "revokeAgent",
+    inputs: [{ name: "_agent", type: "address", internalType: "address" }],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "setQuotaLimit",
+    inputs: [
+      { name: "_action", type: "bytes32", internalType: "bytes32" },
+      { name: "_limit", type: "uint256", internalType: "uint256" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "setAuthorizer",
+    inputs: [{ name: "_newAuthorizer", type: "address", internalType: "address" }],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+
+  // Events
+  {
+    type: "event",
+    name: "AgentRegistered",
+    inputs: [
+      { name: "agent", type: "address", indexed: true, internalType: "address" },
+      { name: "agentIdHash", type: "bytes32", indexed: true, internalType: "bytes32" },
+      { name: "metadataURI", type: "string", indexed: false, internalType: "string" },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "AgentRevoked",
+    inputs: [
+      { name: "agent", type: "address", indexed: true, internalType: "address" },
+      { name: "timestamp", type: "uint256", indexed: false, internalType: "uint256" },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "Attested",
+    inputs: [
+      { name: "agent", type: "address", indexed: true, internalType: "address" },
+      { name: "kind", type: "bytes32", indexed: true, internalType: "bytes32" },
+      { name: "digest", type: "bytes32", indexed: false, internalType: "bytes32" },
+      { name: "context", type: "bytes32", indexed: true, internalType: "bytes32" },
+      { name: "uri", type: "string", indexed: false, internalType: "string" },
+      { name: "timestamp", type: "uint256", indexed: false, internalType: "uint256" },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "Proposed",
+    inputs: [
+      { name: "agent", type: "address", indexed: true, internalType: "address" },
+      { name: "workflowId", type: "bytes32", indexed: true, internalType: "bytes32" },
+      { name: "proposalId", type: "uint64", indexed: false, internalType: "uint64" },
+      { name: "kind", type: "bytes32", indexed: false, internalType: "bytes32" },
+      { name: "digest", type: "bytes32", indexed: false, internalType: "bytes32" },
+      { name: "uri", type: "string", indexed: false, internalType: "string" },
+      { name: "timestamp", type: "uint256", indexed: false, internalType: "uint256" },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "Approved",
+    inputs: [
+      { name: "approver", type: "address", indexed: true, internalType: "address" },
+      { name: "workflowId", type: "bytes32", indexed: true, internalType: "bytes32" },
+      { name: "proposalId", type: "uint64", indexed: true, internalType: "uint64" },
+      { name: "timestamp", type: "uint256", indexed: false, internalType: "uint256" },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "WorkflowPolicySet",
+    inputs: [
+      { name: "workflowId", type: "bytes32", indexed: true, internalType: "bytes32" },
+      { name: "threshold", type: "uint8", indexed: false, internalType: "uint8" },
+      { name: "approversHash", type: "bytes32", indexed: false, internalType: "bytes32" },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "Invoiced",
+    inputs: [
+      { name: "issuer", type: "address", indexed: true, internalType: "address" },
+      { name: "invoiceId", type: "bytes32", indexed: true, internalType: "bytes32" },
+      { name: "payer", type: "address", indexed: true, internalType: "address" },
+      { name: "token", type: "address", indexed: false, internalType: "address" },
+      { name: "amount", type: "uint256", indexed: false, internalType: "uint256" },
+      { name: "memoHash", type: "bytes32", indexed: false, internalType: "bytes32" },
+      { name: "uri", type: "string", indexed: false, internalType: "string" },
+      { name: "timestamp", type: "uint256", indexed: false, internalType: "uint256" },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "PaymentAcknowledged",
+    inputs: [
+      { name: "acker", type: "address", indexed: true, internalType: "address" },
+      { name: "invoiceId", type: "bytes32", indexed: true, internalType: "bytes32" },
+      { name: "paymentRef", type: "bytes32", indexed: false, internalType: "bytes32" },
+      { name: "timestamp", type: "uint256", indexed: false, internalType: "uint256" },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "QuotaLimitUpdated",
+    inputs: [
+      { name: "action", type: "bytes32", indexed: true, internalType: "bytes32" },
+      { name: "newLimit", type: "uint256", indexed: false, internalType: "uint256" },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "AuthorizerTransferred",
+    inputs: [
+      { name: "oldAuthorizer", type: "address", indexed: true, internalType: "address" },
+      { name: "newAuthorizer", type: "address", indexed: true, internalType: "address" },
+    ],
+    anonymous: false,
+  },
+
+  // Errors
+  { type: "error", name: "NotAuthorizer", inputs: [] },
+  { type: "error", name: "NotRegistered", inputs: [] },
+  { type: "error", name: "AlreadyRegistered", inputs: [] },
+  { type: "error", name: "InvalidSignature", inputs: [] },
+  { type: "error", name: "ExpiredInvite", inputs: [] },
+  { type: "error", name: "NonceAlreadyUsed", inputs: [] },
+  { type: "error", name: "URITooLong", inputs: [] },
+  { type: "error", name: "QuotaExceeded", inputs: [] },
+  { type: "error", name: "AlreadyApproved", inputs: [] },
+  { type: "error", name: "NotOnAllowlist", inputs: [] },
+  { type: "error", name: "NotWorkflowCreator", inputs: [] },
+
+  // Constructor
+  {
+    type: "constructor",
+    inputs: [{ name: "_authorizer", type: "address", internalType: "address" }],
+    stateMutability: "nonpayable",
+  },
+] as const;

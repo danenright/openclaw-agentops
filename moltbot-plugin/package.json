@@ -1,0 +1,40 @@
+{
+  "name": "@agentops/moltbot-plugin",
+  "version": "0.1.0",
+  "description": "Moltbot plugin for AgentOps Registry - gasless settlement and audit layer for AI agents",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "moltbot",
+    "plugin",
+    "agentops",
+    "ethereum",
+    "viem",
+    "gasless"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "viem": "^2.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  },
+  "moltbot": {
+    "extensions": ["./dist/index.js"]
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "files": [
+    "dist",
+    "moltbot.plugin.json"
+  ]
+}

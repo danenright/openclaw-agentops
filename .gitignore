@@ -2,6 +2,10 @@
 cache/
 out/
 
+# Node.js
+node_modules/
+dist/
+
 # Ignores development broadcast logs
 !/broadcast
 /broadcast/*/31337/
