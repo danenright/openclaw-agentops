@@ -1374,4 +1374,336 @@ contract AgentOpsRegistryTest is Test {
         assertEq(approversHash, keccak256(abi.encodePacked(allowlist)));
         assertEq(creator, agent1);
     }
+
+    // ============ Invoice Tests ============
+
+    function test_InvoiceEmitsEvent() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-001");
+        address payer = makeAddr("payer");
+        address token = makeAddr("usdc");
+        uint256 amount = 1000e6;
+        bytes32 memoHash = keccak256("Payment for services");
+        string memory uri = "ipfs://QmInvoice";
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Invoiced(agent1, invoiceId, payer, token, amount, memoHash, uri, block.timestamp);
+        registry.invoice(invoiceId, payer, token, amount, memoHash, uri);
+    }
+
+    function test_InvoiceEmitsCorrectTimestamp() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-001");
+        address payer = makeAddr("payer");
+        address token = address(0);
+        uint256 amount = 1 ether;
+        bytes32 memoHash = keccak256("ETH payment");
+        string memory uri = "ipfs://QmInvoice";
+
+        uint256 expectedTimestamp = 1704067200;
+        vm.warp(expectedTimestamp);
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Invoiced(agent1, invoiceId, payer, token, amount, memoHash, uri, expectedTimestamp);
+        registry.invoice(invoiceId, payer, token, amount, memoHash, uri);
+    }
+
+    function test_RevertWhen_UnregisteredAgentInvoices() public {
+        bytes32 invoiceId = keccak256("invoice-001");
+        address payer = makeAddr("payer");
+        address token = address(0);
+        uint256 amount = 100;
+        bytes32 memoHash = bytes32(0);
+        string memory uri = "ipfs://QmInvoice";
+
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.NotRegistered.selector);
+        registry.invoice(invoiceId, payer, token, amount, memoHash, uri);
+    }
+
+    function test_RevertWhen_InvoiceWithURITooLong() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-001");
+        address payer = makeAddr("payer");
+        address token = address(0);
+        uint256 amount = 100;
+        bytes32 memoHash = bytes32(0);
+
+        // Create a URI that exceeds 200 characters
+        bytes memory longUri = new bytes(201);
+        for (uint256 i = 0; i < 201; i++) {
+            longUri[i] = "a";
+        }
+        string memory uri = string(longUri);
+
+        vm.prank(agent1);
+        vm.expectRevert(AgentOpsRegistry.URITooLong.selector);
+        registry.invoice(invoiceId, payer, token, amount, memoHash, uri);
+    }
+
+    function test_InvoiceWithMaxLengthURI() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-001");
+        address payer = makeAddr("payer");
+        address token = address(0);
+        uint256 amount = 100;
+        bytes32 memoHash = bytes32(0);
+
+        // Create exactly 200 character URI (should succeed)
+        bytes memory exactUri = new bytes(200);
+        for (uint256 i = 0; i < 200; i++) {
+            exactUri[i] = "b";
+        }
+        string memory uri = string(exactUri);
+
+        vm.prank(agent1);
+        registry.invoice(invoiceId, payer, token, amount, memoHash, uri);
+
+        // Verify quota was incremented (confirms success)
+        (uint256 used,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        assertEq(used, 1);
+    }
+
+    function test_InvoiceWithEmptyURI() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-001");
+        address payer = makeAddr("payer");
+        address token = address(0);
+        uint256 amount = 100;
+        bytes32 memoHash = bytes32(0);
+
+        vm.prank(agent1);
+        registry.invoice(invoiceId, payer, token, amount, memoHash, "");
+
+        (uint256 used,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        assertEq(used, 1);
+    }
+
+    function test_InvoiceWithNativeToken() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-native");
+        address payer = makeAddr("payer");
+        address token = address(0); // Native token
+        uint256 amount = 5 ether;
+        bytes32 memoHash = keccak256("Native token payment");
+        string memory uri = "ipfs://QmNative";
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Invoiced(agent1, invoiceId, payer, token, amount, memoHash, uri, block.timestamp);
+        registry.invoice(invoiceId, payer, token, amount, memoHash, uri);
+    }
+
+    function test_InvoiceWithERC20Token() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-erc20");
+        address payer = makeAddr("payer");
+        address token = makeAddr("usdc"); // ERC20 token address
+        uint256 amount = 1000e6;
+        bytes32 memoHash = keccak256("USDC payment");
+        string memory uri = "ipfs://QmERC20";
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Invoiced(agent1, invoiceId, payer, token, amount, memoHash, uri, block.timestamp);
+        registry.invoice(invoiceId, payer, token, amount, memoHash, uri);
+    }
+
+    function test_InvoiceWithZeroAmount() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("invoice-zero");
+        address payer = makeAddr("payer");
+        address token = address(0);
+        uint256 amount = 0; // Zero amount allowed
+        bytes32 memoHash = bytes32(0);
+        string memory uri = "ipfs://QmZero";
+
+        vm.prank(agent1);
+        registry.invoice(invoiceId, payer, token, amount, memoHash, uri);
+
+        (uint256 used,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        assertEq(used, 1);
+    }
+
+    function test_InvoiceClientGeneratedId() public {
+        _registerAgent(agent1);
+
+        // Test that invoiceId is client-generated (not from contract state)
+        bytes32 invoiceId1 = keccak256("my-custom-invoice-001");
+        bytes32 invoiceId2 = keccak256("my-custom-invoice-002");
+        address payer = makeAddr("payer");
+        address token = address(0);
+        uint256 amount = 100;
+        bytes32 memoHash = bytes32(0);
+        string memory uri = "ipfs://QmTest";
+
+        // Both invoices should emit their respective client-generated IDs
+        vm.startPrank(agent1);
+
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Invoiced(agent1, invoiceId1, payer, token, amount, memoHash, uri, block.timestamp);
+        registry.invoice(invoiceId1, payer, token, amount, memoHash, uri);
+
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Invoiced(agent1, invoiceId2, payer, token, amount, memoHash, uri, block.timestamp);
+        registry.invoice(invoiceId2, payer, token, amount, memoHash, uri);
+
+        vm.stopPrank();
+    }
+
+    function test_InvoiceWithSameIdDifferentIssuers() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        // Same invoiceId can be used by different issuers (client responsibility)
+        bytes32 invoiceId = keccak256("shared-invoice-id");
+        address payer = makeAddr("payer");
+        address token = address(0);
+        uint256 amount = 100;
+        bytes32 memoHash = bytes32(0);
+        string memory uri = "ipfs://QmTest";
+
+        // Both agents can create invoices with the same ID
+        vm.prank(agent1);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Invoiced(agent1, invoiceId, payer, token, amount, memoHash, uri, block.timestamp);
+        registry.invoice(invoiceId, payer, token, amount, memoHash, uri);
+
+        vm.prank(agent2);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Invoiced(agent2, invoiceId, payer, token, amount, memoHash, uri, block.timestamp);
+        registry.invoice(invoiceId, payer, token, amount, memoHash, uri);
+    }
+
+    function test_InvoiceQuotaEnforcement() public {
+        _registerAgent(agent1);
+
+        address payer = makeAddr("payer");
+        address token = address(0);
+        uint256 amount = 100;
+        bytes32 memoHash = bytes32(0);
+        string memory uri = "ipfs://QmTest";
+
+        vm.startPrank(agent1);
+
+        // Use up all 20 invoice quota
+        for (uint256 i = 0; i < 20; i++) {
+            registry.invoice(bytes32(i), payer, token, amount, memoHash, uri);
+        }
+
+        // Verify quota usage
+        (uint256 used, uint256 limit) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        assertEq(used, 20);
+        assertEq(limit, 20);
+
+        // 21st should fail
+        vm.expectRevert(AgentOpsRegistry.QuotaExceeded.selector);
+        registry.invoice(bytes32(uint256(100)), payer, token, amount, memoHash, uri);
+
+        vm.stopPrank();
+    }
+
+    function test_InvoiceQuotaIsolatedBetweenAgents() public {
+        _registerAgent(agent1);
+        _registerAgent(agent2);
+
+        address payer = makeAddr("payer");
+        address token = address(0);
+        uint256 amount = 100;
+        bytes32 memoHash = bytes32(0);
+        string memory uri = "ipfs://QmTest";
+
+        // agent1 uses all invoice quota
+        vm.startPrank(agent1);
+        for (uint256 i = 0; i < 20; i++) {
+            registry.invoice(bytes32(i), payer, token, amount, memoHash, uri);
+        }
+        vm.stopPrank();
+
+        // agent2 should still be able to invoice
+        vm.prank(agent2);
+        registry.invoice(bytes32(uint256(1)), payer, token, amount, memoHash, uri);
+
+        (uint256 used1,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        (uint256 used2,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent2);
+        assertEq(used1, 20);
+        assertEq(used2, 1);
+    }
+
+    function test_InvoiceQuotaResetsOnNewDay() public {
+        _registerAgent(agent1);
+
+        address payer = makeAddr("payer");
+        address token = address(0);
+        uint256 amount = 100;
+        bytes32 memoHash = bytes32(0);
+        string memory uri = "ipfs://QmTest";
+
+        // Use up all 20 invoice quota on day 1
+        vm.startPrank(agent1);
+        for (uint256 i = 0; i < 20; i++) {
+            registry.invoice(bytes32(i), payer, token, amount, memoHash, uri);
+        }
+        vm.stopPrank();
+
+        // Verify quota is exhausted
+        (uint256 used,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        assertEq(used, 20);
+
+        // Advance time by 1 day
+        vm.warp(block.timestamp + 1 days);
+
+        // Quota should be reset - can invoice again
+        vm.prank(agent1);
+        registry.invoice(bytes32(uint256(999)), payer, token, amount, memoHash, uri);
+
+        // New day, new quota count
+        (uint256 usedAfter,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        assertEq(usedAfter, 1);
+    }
+
+    function test_InvoiceWithAllParameters() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("full-invoice");
+        address payer = makeAddr("corporate-payer");
+        address token = makeAddr("dai-token");
+        uint256 amount = 50000e18;
+        bytes32 memoHash = keccak256("Q4 2024 Agent Services - Project Alpha");
+        string memory uri = "ipfs://QmFullInvoiceDetails";
+
+        vm.prank(agent1);
+        vm.expectEmit(true, true, true, true);
+        emit AgentOpsRegistry.Invoiced(
+            agent1, invoiceId, payer, token, amount, memoHash, uri, block.timestamp
+        );
+        registry.invoice(invoiceId, payer, token, amount, memoHash, uri);
+    }
+
+    function test_InvoiceWithZeroPayer() public {
+        _registerAgent(agent1);
+
+        bytes32 invoiceId = keccak256("zero-payer-invoice");
+        address payer = address(0); // Zero payer allowed
+        address token = address(0);
+        uint256 amount = 100;
+        bytes32 memoHash = bytes32(0);
+        string memory uri = "ipfs://QmTest";
+
+        vm.prank(agent1);
+        registry.invoice(invoiceId, payer, token, amount, memoHash, uri);
+
+        (uint256 used,) = registry.getQuotaUsage(registry.ACTION_INVOICE(), agent1);
+        assertEq(used, 1);
+    }
 }
