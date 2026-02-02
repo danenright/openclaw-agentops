@@ -1,0 +1,9 @@
+{
+  "network": "LightLink Phoenix (Mainnet)",
+  "chainId": 1890,
+  "contractAddress": "0x905Bc860311D558A501C5b288D836D829ecbf5f4",
+  "contractName": "AgentOpsRegistry",
+  "deployedAt": "2026-01-29",
+  "explorer": "https://phoenix.lightlink.io/address/0x905Bc860311D558A501C5b288D836D829ecbf5f4",
+  "rpcUrl": "https://replicator.phoenix.lightlink.io/rpc/v1"
+}

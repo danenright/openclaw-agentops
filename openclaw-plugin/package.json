@@ -1,7 +1,7 @@
 {
-  "name": "@agentops/moltbot-plugin",
+  "name": "@agentops/openclaw-plugin",
   "version": "0.1.0",
-  "description": "Moltbot plugin for AgentOps Registry - gasless settlement and audit layer for AI agents",
+  "description": "OpenClaw plugin for AgentOps Registry - gasless settlement and audit layer for AI agents",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "type": "module",
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "keywords": [
-    "moltbot",
+    "openclaw",
     "plugin",
     "agentops",
     "ethereum",
@@ -27,7 +27,7 @@
     "@types/node": "^22.10.0",
     "typescript": "^5.7.0"
   },
-  "moltbot": {
+  "openclaw": {
     "extensions": ["./dist/index.js"]
   },
   "engines": {
@@ -35,6 +35,6 @@
   },
   "files": [
     "dist",
-    "moltbot.plugin.json"
+    "openclaw.plugin.json"
   ]
 }

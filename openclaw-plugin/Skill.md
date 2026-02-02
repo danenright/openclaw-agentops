@@ -262,7 +262,7 @@ uri = link to detailed audit log
 
 ## Configuration
 
-Required configuration in `moltbot.plugin.json`:
+Required configuration in `openclaw.plugin.json`:
 
 | Field | Required | Description |
 |-------|----------|-------------|

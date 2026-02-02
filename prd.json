@@ -1,0 +1,500 @@
+{
+  "name": "Gasless AgentOps Registry",
+  "description": "A safe, fully-gasless on-chain workflow primitive for L2 that provides receipts, proposals, approvals, and invoices with strong anti-spam. The gasless settlement and audit layer for AI agents.",
+  "branchName": "ralph/gasless-agentops-registry",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Solidity project setup and configuration",
+      "description": "As a developer, I want the Solidity project initialized with Foundry and core dependencies so that I can build the AgentOpsRegistry contract.",
+      "acceptanceCriteria": [
+        "Foundry project initialized with foundry.toml configured",
+        "Source directory structure created (src/, test/, script/)",
+        "OpenZeppelin contracts installed for signature verification",
+        "forge build compiles successfully",
+        "forge fmt passes without changes"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-002",
+      "title": "AgentOpsRegistry base contract with storage layout",
+      "description": "As a developer, I want the base contract structure with storage mappings so that agent data can be tracked efficiently.",
+      "acceptanceCriteria": [
+        "AgentOpsRegistry.sol created with SPDX license and pragma",
+        "Storage mappings: isRegistered[address], agentIdHash[address], metadataURI[address], registrationTime[address]",
+        "Storage for authorizer address (admin who signs invites)",
+        "Storage for used nonces: usedNonces[bytes32]",
+        "Contract compiles with forge build"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-001"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-003",
+      "title": "Agent registration with invite signature verification",
+      "description": "As an operator, I want to register an agent using a signed invite so that only authorized agents can use gasless AgentOps.",
+      "acceptanceCriteria": [
+        "registerAgent(bytes32 agentIdHash, string metadataURI, uint64 expiresAt, bytes signature) implemented",
+        "Signature verified over: (chainId, contractAddress, registrantAddress, agentIdHash, metadataURIHash, expiresAt, nonce)",
+        "Reverts if signature invalid, expired, or nonce already used",
+        "AgentRegistered(address agent, bytes32 agentIdHash, string metadataURI) event emitted",
+        "metadataURI constrained to max 200 chars",
+        "Unit tests for valid registration, expired invite, invalid signature, reused nonce"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-002"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-004",
+      "title": "Rate limiting and daily quota system",
+      "description": "As the network operator, I want hard per-agent daily limits so that spam and abuse are prevented on gasless calls.",
+      "acceptanceCriteria": [
+        "Storage: counts[bytes32 actionType][address agent][uint256 day]",
+        "Day calculated as block.timestamp / 1 days",
+        "Default limits: attest 50/day, propose 20/day, approve 100/day, invoice 20/day",
+        "Internal _checkAndIncrementQuota(bytes32 action, address agent) function",
+        "Reverts with QuotaExceeded error if limit reached",
+        "Unit tests for quota enforcement and day rollover"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-003"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-005",
+      "title": "Attestation function for output provenance",
+      "description": "As an agent, I want to attest to outputs and reference off-chain artifacts so that auditors can verify my work.",
+      "acceptanceCriteria": [
+        "attest(bytes32 kind, bytes32 digest, bytes32 context, string uri) implemented",
+        "Only registered agents can call (modifier onlyRegistered)",
+        "Quota check and increment for 'attest' action",
+        "URI constrained to max 200 chars",
+        "Attested(agent, kind, digest, context, uri, timestamp) event emitted",
+        "Unit tests for valid attestation, unregistered caller, quota exceeded, URI too long"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-004"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-006",
+      "title": "Workflow proposal function",
+      "description": "As an agent, I want to propose workflow steps so that multi-agent coordination can be tracked on-chain.",
+      "acceptanceCriteria": [
+        "propose(bytes32 workflowId, bytes32 kind, bytes32 digest, string uri) returns (uint64 proposalId)",
+        "Global proposalId counter incremented per proposal",
+        "Only registered agents can call",
+        "Quota check for 'propose' action",
+        "URI constrained to max 200 chars",
+        "Proposed(agent, workflowId, proposalId, kind, digest, uri, timestamp) event emitted",
+        "Unit tests for proposal creation and retrieval"
+      ],
+      "priority": 6,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-005"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-007",
+      "title": "Approval function for workflow proposals",
+      "description": "As an agent, I want to approve workflow proposals so that multi-agent consensus can be achieved.",
+      "acceptanceCriteria": [
+        "approve(bytes32 workflowId, uint64 proposalId) implemented",
+        "Only registered agents can call",
+        "Prevents duplicate approvals by same approver (storage: hasApproved[workflowId][proposalId][approver])",
+        "Quota check for 'approve' action",
+        "Approved(approver, workflowId, proposalId, timestamp) event emitted",
+        "Unit tests for approval, duplicate prevention, quota"
+      ],
+      "priority": 7,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-006"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-008",
+      "title": "Workflow policy configuration",
+      "description": "As a workflow owner, I want to set approval thresholds and allowlists so that I can control who can approve my workflows.",
+      "acceptanceCriteria": [
+        "setWorkflowPolicy(bytes32 workflowId, uint8 threshold, address[] approversAllowlist) implemented",
+        "Only workflow creator (first proposer) can set policy",
+        "Storage: workflowPolicies[workflowId] = {threshold, approversHash, creator}",
+        "If allowlist empty, any registered agent can approve",
+        "If allowlist set, only those addresses can approve",
+        "Default threshold = 1",
+        "WorkflowPolicySet(workflowId, threshold, approversHash) event emitted",
+        "Unit tests for policy setting and enforcement"
+      ],
+      "priority": 8,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-007"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-009",
+      "title": "Invoice function for payment requests",
+      "description": "As an agent, I want to issue invoices to other agents or users so that billing can be tracked on-chain.",
+      "acceptanceCriteria": [
+        "invoice(bytes32 invoiceId, address payer, address token, uint256 amount, bytes32 memoHash, string uri) implemented",
+        "invoiceId is client-generated to avoid state bloat",
+        "Only registered agents can call",
+        "Quota check for 'invoice' action",
+        "URI constrained to max 200 chars",
+        "Invoiced(issuer, invoiceId, payer, token, amount, memoHash, uri, timestamp) event emitted",
+        "Unit tests for invoice creation"
+      ],
+      "priority": 9,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-005"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-010",
+      "title": "Payment acknowledgement function",
+      "description": "As a payer, I want to acknowledge payments by linking a payment reference so that invoice settlement is recorded.",
+      "acceptanceCriteria": [
+        "ackPayment(bytes32 invoiceId, bytes32 paymentRef) implemented",
+        "paymentRef can be tx hash or off-chain reference",
+        "Event-only, minimal storage (no state changes beyond event)",
+        "PaymentAcknowledged(acker, invoiceId, paymentRef, timestamp) event emitted",
+        "Unit tests for payment acknowledgement"
+      ],
+      "priority": 10,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-009"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-011",
+      "title": "Agent revocation by authorizer",
+      "description": "As the network operator, I want to revoke agent registrations so that I can ban malicious actors.",
+      "acceptanceCriteria": [
+        "revokeAgent(address agent) implemented",
+        "Only authorizer can call",
+        "Sets isRegistered[agent] = false",
+        "AgentRevoked(agent, timestamp) event emitted",
+        "Revoked agents cannot call any action functions",
+        "Unit tests for revocation and subsequent action rejection"
+      ],
+      "priority": 11,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-003"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-012",
+      "title": "Admin functions for quota and authorizer management",
+      "description": "As the network operator, I want to update quotas and transfer authorizer role so that I can tune the system.",
+      "acceptanceCriteria": [
+        "setQuotaLimit(bytes32 action, uint256 limit) implemented (authorizer only)",
+        "setAuthorizer(address newAuthorizer) implemented (authorizer only)",
+        "QuotaLimitUpdated(action, newLimit) event emitted",
+        "AuthorizerTransferred(oldAuthorizer, newAuthorizer) event emitted",
+        "Unit tests for admin functions and access control"
+      ],
+      "priority": 12,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-004"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-013",
+      "title": "Contract deployment script",
+      "description": "As a developer, I want a deployment script so that I can deploy AgentOpsRegistry to the L2.",
+      "acceptanceCriteria": [
+        "script/Deploy.s.sol created using Foundry scripting",
+        "Script accepts authorizer address as parameter",
+        "Script deploys AgentOpsRegistry with initial configuration",
+        "Deployment logs contract address",
+        "forge script Deploy runs successfully in simulation"
+      ],
+      "priority": 13,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-012"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-014",
+      "title": "OpenClaw plugin TypeScript project setup",
+      "description": "As a developer, I want the OpenClaw plugin initialized with TypeScript and viem so that I can build the agentops tools.",
+      "acceptanceCriteria": [
+        "TypeScript project initialized in openclaw-plugin/ directory",
+        "package.json with viem, typescript dependencies",
+        "tsconfig.json configured for Node.js with strict mode",
+        "npm run build compiles successfully",
+        "Plugin structure follows OpenClaw plugin conventions"
+      ],
+      "priority": 14,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-001"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-015",
+      "title": "Plugin configuration and contract ABI",
+      "description": "As a developer, I want the plugin configured with RPC and contract details so that it can interact with AgentOpsRegistry.",
+      "acceptanceCriteria": [
+        "Config interface: rpcUrl, chainId, contractAddress, explorerBaseUrl, authorizerPublicKey",
+        "Contract ABI generated from Foundry artifacts",
+        "ABI imported into plugin",
+        "Viem client configured with chain and transport",
+        "Config loaded from environment or config file"
+      ],
+      "priority": 15,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-014",
+        "US-013"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-016",
+      "title": "agentops_status read tool",
+      "description": "As an operator, I want to check my agent's registration status and remaining quotas so that I know my limits.",
+      "acceptanceCriteria": [
+        "agentops_status() tool implemented",
+        "Returns: registered (bool), quotasRemaining {attest, propose, approve, invoice}",
+        "Reads on-chain state via viem",
+        "Tool appears in OpenClaw tool list",
+        "Returns human-readable response"
+      ],
+      "priority": 16,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-015"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-017",
+      "title": "agentops_register write tool",
+      "description": "As an operator, I want to register my agent via OpenClaw so that I can start using gasless AgentOps.",
+      "acceptanceCriteria": [
+        "agentops_register(agentName, metadataUri, inviteSignature, expiresAt) tool implemented",
+        "Computes agentIdHash from agentName",
+        "Submits registration transaction via viem",
+        "Returns tx hash and explorer link",
+        "Human-readable error on failure (not registered, bad invite, etc.)"
+      ],
+      "priority": 17,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-016"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-018",
+      "title": "agentops_attest write tool",
+      "description": "As an agent, I want to attest outputs via OpenClaw so that I can create verifiable receipts.",
+      "acceptanceCriteria": [
+        "agentops_attest(kind, outputTextOrHash, context, uri) tool implemented",
+        "Computes digest from canonical JSON if text provided",
+        "Validates URI length before submission",
+        "Submits attest transaction via viem",
+        "Returns tx hash and explorer link",
+        "Human-readable error on quota exceeded"
+      ],
+      "priority": 18,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-017"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-019",
+      "title": "agentops_propose write tool",
+      "description": "As an agent, I want to propose workflows via OpenClaw so that I can coordinate with other agents.",
+      "acceptanceCriteria": [
+        "agentops_propose(workflowId, kind, payloadDigest, uri) tool implemented",
+        "Submits propose transaction via viem",
+        "Returns proposalId, tx hash, and explorer link",
+        "Human-readable error on failure"
+      ],
+      "priority": 19,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-018"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-020",
+      "title": "agentops_approve write tool",
+      "description": "As an agent, I want to approve proposals via OpenClaw so that I can participate in multi-agent coordination.",
+      "acceptanceCriteria": [
+        "agentops_approve(workflowId, proposalId) tool implemented",
+        "Submits approve transaction via viem",
+        "Returns tx hash and explorer link",
+        "Human-readable error on duplicate approval or quota exceeded"
+      ],
+      "priority": 20,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-019"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-021",
+      "title": "agentops_invoice write tool",
+      "description": "As an agent, I want to issue invoices via OpenClaw so that I can bill for services.",
+      "acceptanceCriteria": [
+        "agentops_invoice(payer, token, amount, memo, uri) tool implemented",
+        "Generates invoiceId from uuid and computes memoHash",
+        "Submits invoice transaction via viem",
+        "Returns invoiceId, tx hash, and explorer link",
+        "Human-readable error on failure"
+      ],
+      "priority": 21,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-020"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-022",
+      "title": "agentops_ack_payment write tool",
+      "description": "As a payer, I want to acknowledge payments via OpenClaw so that invoices are marked settled.",
+      "acceptanceCriteria": [
+        "agentops_ack_payment(invoiceId, paymentRef) tool implemented",
+        "Submits ackPayment transaction via viem",
+        "Returns tx hash and explorer link",
+        "Human-readable confirmation message"
+      ],
+      "priority": 22,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-021"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-023",
+      "title": "OpenClaw skill behavior rules",
+      "description": "As a developer, I want a Skill.md with safety rules so that agents use AgentOps correctly.",
+      "acceptanceCriteria": [
+        "Skill.md created with agentops skill definition",
+        "Rules: default to event anchoring not transfers",
+        "Rules: never post sensitive content on-chain, always hash",
+        "Rules: compute digest from canonical deterministic JSON",
+        "Rules: auto-refuse if URI too long or missing digest",
+        "Rules: apply local cooldown to avoid wasting quotas"
+      ],
+      "priority": 23,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-022"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-024",
+      "title": "Contract integration tests",
+      "description": "As a developer, I want comprehensive integration tests so that I can verify the full contract workflow.",
+      "acceptanceCriteria": [
+        "Integration test: register two agents with valid invites",
+        "Integration test: agent1 proposes, agent2 approves",
+        "Integration test: agent1 attests output",
+        "Integration test: agent1 invoices agent2",
+        "Integration test: agent2 acknowledges payment",
+        "All tests pass with forge test"
+      ],
+      "priority": 24,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-012"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-025",
+      "title": "End-to-end demo script",
+      "description": "As a developer, I want a demo script showing the full workflow so that stakeholders can see the system in action.",
+      "acceptanceCriteria": [
+        "Demo script registers two agents",
+        "Agent1 proposes a workflow",
+        "Agent2 approves the workflow",
+        "Agent1 attests the output",
+        "Agent1 invoices Agent2",
+        "Agent2 acknowledges payment",
+        "All events indexed and logged",
+        "Script outputs tx hashes and explorer links"
+      ],
+      "priority": 25,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-024",
+        "US-023"
+      ],
+      "completionNotes": "Completed by agent"
+    }
+  ],
+  "metadata": {
+    "updatedAt": "2026-01-29T01:11:00.375Z"
+  }
+}

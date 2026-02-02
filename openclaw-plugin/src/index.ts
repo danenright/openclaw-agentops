@@ -1,5 +1,5 @@
 /**
- * AgentOps Moltbot Plugin
+ * AgentOps OpenClaw Plugin
  *
  * Provides tools for interacting with the AgentOpsRegistry contract
  * for gasless settlement and audit layer operations.
@@ -40,9 +40,9 @@ let client: AgentOpsClient | null = null;
 let currentConfig: AgentOpsConfig | null = null;
 
 /**
- * Moltbot Plugin API interface (simplified for type safety)
+ * OpenClaw Plugin API interface (simplified for type safety)
  */
-interface MoltbotPluginApi {
+interface OpenClawPluginApi {
   registerCommand(config: {
     name: string;
     description: string;
@@ -66,7 +66,7 @@ interface CommandResult {
 /**
  * Initialize the client with config
  */
-function ensureClient(api: MoltbotPluginApi): AgentOpsClient {
+function ensureClient(api: OpenClawPluginApi): AgentOpsClient {
   const config = api.getConfig<AgentOpsConfig>();
 
   if (!client || config !== currentConfig) {
@@ -123,9 +123,9 @@ function formatQuotas(quotas: AgentStatus["quotas"]): string {
 }
 
 /**
- * Moltbot plugin registration function
+ * OpenClaw plugin registration function
  */
-export default function register(api: MoltbotPluginApi): void {
+export default function register(api: OpenClawPluginApi): void {
   // ============ Read-only Tools ============
 
   /**

@@ -339,9 +339,8 @@ contract AgentOpsRegistry {
         // Only workflow creator can set policy
         if (workflowCreators[_workflowId] != msg.sender) revert NotWorkflowCreator();
 
-        bytes32 approversHash = _approversAllowlist.length > 0
-            ? keccak256(abi.encodePacked(_approversAllowlist))
-            : bytes32(0);
+        bytes32 approversHash =
+            _approversAllowlist.length > 0 ? keccak256(abi.encodePacked(_approversAllowlist)) : bytes32(0);
 
         workflowPolicies[_workflowId] = WorkflowPolicy({
             threshold: _threshold > 0 ? _threshold : 1,

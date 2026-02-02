@@ -5,19 +5,23 @@
     "properties": {
       "rpcUrl": {
         "type": "string",
-        "description": "RPC URL for the target chain"
+        "description": "RPC URL for the target chain",
+        "default": "https://replicator.phoenix.lightlink.io/rpc/v1"
       },
       "chainId": {
         "type": "number",
-        "description": "Chain ID of the target network"
+        "description": "Chain ID of the target network",
+        "default": 1890
       },
       "contractAddress": {
         "type": "string",
-        "description": "Address of the AgentOpsRegistry contract"
+        "description": "Address of the AgentOpsRegistry contract",
+        "default": "0x905Bc860311D558A501C5b288D836D829ecbf5f4"
       },
       "explorerBaseUrl": {
         "type": "string",
-        "description": "Base URL for the block explorer"
+        "description": "Base URL for the block explorer",
+        "default": "https://phoenix.lightlink.io"
       },
       "authorizerPublicKey": {
         "type": "string",
